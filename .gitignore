@@ -1,0 +1,38 @@
+# macOS
+.DS_Store
+._*
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+# Generated output — arrays y datos
+*.npy
+*.npz
+*.nc
+
+# Videos y figuras generadas
+*.mp4
+*.png
+*.pdf
+*.svg
+
+# Directorios de salida
+figs/
+npz_out/
+npz_baro_full/
+npz_baroclinico/
+npz_isoterma/
+npz_ke_rho/
+npz_theta/
+modes_npz/
+rho_nc/
+salidas_Wdb/
+salidas_Wdiff/
+Imagenes_Tesis/
+cache/
