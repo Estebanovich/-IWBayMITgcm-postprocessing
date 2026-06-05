@@ -1,0 +1,2766 @@
+% !TEX program = pdflatex
+%% ============================================================
+%%  Documentación técnica: Ondas Internas en una Bahía Rectangular
+%%  Experimentos MITgcm — Ondas Internas en Bahía Rectangular
+%%  Autor: Esteban Cruz
+%% ============================================================
+\documentclass[12pt,a4paper]{report}
+
+% ---------- Codificación y lenguaje ----------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-nodecimaldot]{babel}
+
+% ---------- Tipografía ----------
+\usepackage{lmodern}
+\usepackage{microtype}
+
+% ---------- Geometría ----------
+\usepackage[top=2.5cm, bottom=2.5cm, left=3cm, right=2.5cm]{geometry}
+
+% ---------- Gráficos y colores ----------
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{float}
+
+% ---------- Matemáticas ----------
+\usepackage{amsmath, amssymb, bm}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={.}}
+
+% ---------- Tablas ----------
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{tabularx}
+
+% ---------- Código fuente ----------
+\usepackage{listings}
+\usepackage{pmboxdraw}      % Caracteres de árbol (+ - | +) en Verbatim
+\usepackage{fancyvrb}
+
+\definecolor{codebg}{RGB}{245,245,245}
+\definecolor{codecomment}{RGB}{60,128,49}
+\definecolor{codekeyword}{RGB}{0,0,200}
+\definecolor{codestring}{RGB}{163,21,21}
+\definecolor{framerule}{RGB}{180,180,180}
+
+% Soporte de caracteres españoles en lstlisting (pdflatex)
+\lstset{literate=
+  {á}{{\'{a}}}1 {é}{{\'{e}}}1 {í}{{\'{i}}}1 {ó}{{\'{o}}}1 {ú}{{\'{u}}}1
+  {Á}{{\'{A}}}1 {É}{{\'{E}}}1 {Í}{{\'{I}}}1 {Ó}{{\'{O}}}1 {Ú}{{\'{U}}}1
+  {ñ}{{\~{n}}}1 {Ñ}{{\~{N}}}1 {ü}{{\"u}}1 {Ü}{{\"U}}1
+  {¿}{{?`}}1  {¡}{{!`}}1
+  {±}{{$\pm$}}1 {²}{{$^2$}}1
+}
+
+\lstdefinestyle{bash}{
+  language=bash,
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{codekeyword}\bfseries,
+  commentstyle=\color{codecomment}\itshape,
+  stringstyle=\color{codestring},
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  numbersep=8pt,
+  frame=single,
+  rulecolor=\color{framerule},
+  breaklines=true,
+  breakatwhitespace=true,
+  tabsize=4,
+  showstringspaces=false,
+  captionpos=b
+}
+
+\lstdefinestyle{fortran}{
+  language=Fortran,
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{codekeyword}\bfseries,
+  commentstyle=\color{codecomment}\itshape,
+  stringstyle=\color{codestring},
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  numbersep=8pt,
+  frame=single,
+  rulecolor=\color{framerule},
+  breaklines=true,
+  tabsize=4,
+  showstringspaces=false,
+  captionpos=b
+}
+
+\lstdefinestyle{python}{
+  language=Python,
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{codekeyword}\bfseries,
+  commentstyle=\color{codecomment}\itshape,
+  stringstyle=\color{codestring},
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  numbersep=8pt,
+  frame=single,
+  rulecolor=\color{framerule},
+  breaklines=true,
+  tabsize=4,
+  showstringspaces=false,
+  captionpos=b
+}
+
+\lstdefinestyle{namelist}{
+  language={},
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\footnotesize,
+  commentstyle=\color{codecomment}\itshape,
+  morecomment=[l]{\#},
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  numbersep=8pt,
+  frame=single,
+  rulecolor=\color{framerule},
+  breaklines=true,
+  tabsize=2,
+  showstringspaces=false,
+  captionpos=b
+}
+
+% ---------- Hipervínculos ----------
+\usepackage{url}
+\usepackage[hidelinks, colorlinks=true,
+            linkcolor=blue!60!black,
+            citecolor=green!50!black,
+            urlcolor=blue!70!black]{hyperref}
+
+% ---------- Encabezados ----------
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\leftmark}
+\fancyhead[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% ---------- Otros paquetes ----------
+\usepackage{enumitem}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins, breakable}
+
+\newtcolorbox{notabox}[1][]{
+  enhanced, breakable,
+  colback=yellow!10!white,
+  colframe=orange!60!black,
+  title={\textbf{Nota}},
+  fonttitle=\bfseries,
+  #1
+}
+
+\newtcolorbox{advertenciabox}[1][]{
+  enhanced, breakable,
+  colback=red!5!white,
+  colframe=red!60!black,
+  title={\textbf{Advertencia}},
+  fonttitle=\bfseries,
+  #1
+}
+
+\newtcolorbox{infobox}[1][]{
+  enhanced, breakable,
+  colback=blue!5!white,
+  colframe=blue!40!black,
+  title={\textbf{Información}},
+  fonttitle=\bfseries,
+  #1
+}
+
+% ---------- Metadatos ----------
+\title{%
+  \Huge\bfseries Ondas Internas en una Bahía Rectangular\\[0.5em]
+  \Large Documentación Técnica de los Experimentos MITgcm\\[1em]
+}
+\author{Esteban Cruz}
+\date{Marzo de 2026}
+
+% ============================================================
+\begin{document}
+% ============================================================
+
+\maketitle
+\thispagestyle{empty}
+
+\begin{abstract}
+Este documento constituye la guía técnica completa de los experimentos numéricos del proyecto sobre \textbf{ondas internas en una bahía rectangular}, realizados con el modelo de circulación general oceánica \textbf{MITgcm} (MIT General Circulation Model). Se documentan en detalle los requisitos de instalación en las plataformas \textbf{macOS ARM64} (Apple Silicon) y \textbf{Linux} (Ubuntu/Debian y CentOS/RHEL/Fedora), la compilación del modelo, la configuración de los tres escenarios de estratificación estudiados (realista, de dos capas y lineal), el procedimiento de ejecución con y sin paralelismo MPI, la estrategia de simulación en dos etapas, y las herramientas de post-procesamiento en Python. El objetivo es proporcionar una referencia suficientemente detallada para reproducir y extender los resultados en cualquiera de las plataformas mencionadas.
+\end{abstract}
+
+\tableofcontents
+\listoftables
+\listoffigures
+
+% ============================================================
+\chapter{Introducción y Contexto Científico}
+\label{ch:intro}
+% ============================================================
+
+\section{Motivación}
+
+Las \textbf{ondas internas} son ondas de gravedad que se propagan a lo largo de las interfaces de densidad en el interior del océano, en contraste con las ondas superficiales que se propagan en la interfaz aire-agua. Su importancia oceanográfica es fundamental: representan un mecanismo central de transporte de energía desde la superficie hasta las capas profundas, contribuyen al mezclado diapcino que mantiene la circulación termohalina global, y están asociadas a corrientes variables que afectan las operaciones marítimas y la dispersión de trazadores.
+
+Las geometrías costeras, como bahías, fiordos o plataformas, pueden atrapar, reflexar y amplificar las ondas internas, concentrando la disipación de energía en regiones relativamente pequeñas. Sin embargo, la influencia específica de la geometría de una bahía rectangular sobre la generación y propagación de ondas internas forzadas por el viento no ha sido completamente cuantificada de forma sistemática para distintos perfiles de estratificación.
+
+\section{Objetivos del Proyecto}
+
+Este proyecto investiga:
+
+\begin{enumerate}
+  \item Cómo una bahía rectangular modifica la generación y propagación de ondas internas forzadas por el viento, en comparación con una costa abierta.
+  \item Cómo la elección del perfil de estratificación (realista frente a idealizados) afecta el campo de ondas simulado.
+  \item El balance energético asociado a las ondas internas forzadas por el viento en la bahía.
+  \item La comparación de velocidades de fase y estructuras modales verticales teóricas vs.\ simuladas.
+\end{enumerate}
+
+\section{Descripción General del Dominio}
+
+El dominio computacional es una región oceánica costera con una \textbf{bahía rectangular} tallada en una plataforma continental. Las dimensiones características de la bahía son:
+
+\begin{table}[H]
+\centering
+\caption{Dimensiones de la bahía rectangular.}
+\label{tab:bahia}
+\begin{tabular}{lll}
+\toprule
+\textbf{Parámetro} & \textbf{Valor} & \textbf{Descripción} \\
+\midrule
+Anchura de la bahía & $\sim$60 km & Desde $-L/4$ hasta $L/4$ \\
+Longitud de la bahía & $\sim$119 km & Extensión en la dirección $y$ \\
+Profundidad de la bahía & 164 m & Fondo plano y constante \\
+Profundidad del océano abierto & 577 m & Fuera de la bahía \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+El dominio horizontal utiliza un \textbf{espaciado de malla casi uniforme de \SI{5}{km}} en toda la extensión del dominio, con una ligera expansión ($\leq$1\%) hacia los bordes para acomodar las condiciones de frontera abierta. El dominio total cubre \SI{2805}{km} en $x$ ($560 \times \SI{5}{km}$) y \SI{1765}{km} en $y$ ($352 \times \SI{5}{km}$). La bahía queda representada por aproximadamente $12 \times 24$ celdas en la dirección horizontal.
+
+\section{Escenarios de Estratificación}
+
+Se comparan tres perfiles de densidad:
+
+\begin{table}[H]
+\centering
+\caption{Escenarios de estratificación simulados.}
+\label{tab:escenarios}
+\begin{tabular}{llll}
+\toprule
+\textbf{Caso} & \textbf{Directorio} & \textbf{Estratificación} & \textbf{Notas} \\
+\midrule
+Realista & \texttt{BayIW\_Rectan/} & Climatología de febrero T/S & $\beta \neq 0$ \\
+Dos capas & \texttt{BayIW\_Rectan\_2layer/} & Perfil escalonado idealizado & $\beta = 0$ \\
+Lineal & \texttt{BayIW\_Rectan\_linear/} & Densidad linealmente variable & $\beta = 0$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Cada experimento se ejecuta en dos configuraciones: \textbf{con bahía} (directorio \texttt{run\_expand/}) y \textbf{sin bahía} (directorio \texttt{run\_expand\_nobay/}), esta última como caso de control para aislar el efecto de la geometría.
+
+% ============================================================
+\chapter{El Modelo MITgcm}
+\label{ch:mitgcm}
+% ============================================================
+
+\section{¿Qué es MITgcm?}
+
+\textbf{MITgcm} (MIT General Circulation Model) es un modelo numérico de circulación general desarrollado en el \textit{Massachusetts Institute of Technology} (MIT) a partir de mediados de la década de 1990. Está diseñado para simular flujos geofísicos tanto oceánicos como atmosféricos, y es uno de los modelos de código abierto más utilizados en la comunidad oceanográfica y meteorológica mundial.
+
+Su nombre refleja su alcance: es un modelo de \textit{circulación general}, capaz de resolver fenómenos que abarcan desde escalas de metros (procesos de mezcla turbulenta, ondas internas) hasta escalas de miles de kilómetros (circulación termohalina global, corrientes oceánicas de gran escala). La misma base de código puede usarse para océano, atmósfera, o acoplado océano-atmósfera, simplemente cambiando la configuración.
+
+\begin{infobox}
+Documentación oficial completa: \url{https://mitgcm.readthedocs.io/en/latest/}\\
+Repositorio en GitHub: \url{https://github.com/MITgcm/MITgcm}
+\end{infobox}
+
+\section{¿Qué puede simular MITgcm?}
+
+MITgcm resuelve las \textbf{ecuaciones primitivas} de la dinámica de fluidos geofísicos bajo la aproximación de Boussinesq (variaciones de densidad pequeñas respecto a un estado de referencia). Esto lo hace adecuado para una amplísima variedad de problemas:
+
+\begin{table}[H]
+\centering
+\caption{Ejemplos de fenómenos que pueden simularse con MITgcm.}
+\label{tab:aplicaciones}
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+\textbf{Escala / Fenómeno} & \textbf{Descripción} \\
+\midrule
+Ondas internas y seiches      & Propagación y reflexión de ondas de gravedad internas en estratificación continua o por capas \\
+Corrientes costeras           & Circulación en plataformas continentales, bahías, estuarios y fiordos \\
+Mareas baroclínicas           & Generación de ondas internas por interacción de la marea barotropica con la topografía \\
+Mezcla diapcina               & Difusión y convección vertical en el océano profundo \\
+Circulación termohalina       & Circulación global impulsada por gradientes de temperatura y salinidad \\
+Dinámica de torbellinos       & Formación y evolución de mesoescala oceánica (100--500 km) \\
+Modelos de laboratorio        & Experimentos de tanque de laboratorio (escala centimétrica) \\
+Atmósfera                     & Circulación general atmosférica, convección y ciclones \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Arquitectura del Modelo}
+
+MITgcm está escrito principalmente en \textbf{Fortran 77/90} con extensiones en C para el entorno de ejecución. Su diseño modular se organiza en tres capas:
+
+\begin{enumerate}
+  \item \textbf{Núcleo dinámico} (\texttt{model/src/}): resuelve las ecuaciones de movimiento, ecuación de continuidad, transporte de temperatura y salinidad, y la ecuación de estado. Contiene $\sim$160 archivos Fortran.
+  \item \textbf{Paquetes opcionales} (\texttt{pkg/}): 83 módulos independientes que añaden física adicional (condiciones de frontera abierta, diagnósticos, parametrizaciones de mezcla, etc.). Se activan en tiempo de compilación mediante \texttt{packages.conf}.
+  \item \textbf{Entorno de ejecución} (\texttt{eesupp/}): capa de abstracción que maneja el paralelismo (MPI para múltiples procesadores o modo serie para un solo núcleo) de forma transparente al código físico.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\begin{Verbatim}[fontsize=\small, frame=single]
+ +---------------------------------------------------------------+
+ |               ENTORNO DE EJECUCION (eesupp/)                  |
+ |   Abstracciones MPI / serie - comunicacion entre tiles        |
+ +---------------------------------------------------------------+
+         |                        |
+ +---------------+       +------------------+
+ | NUCLEO        |       | PAQUETES (pkg/)  |
+ | model/src/    |       |                  |
+ |               |       | obcs, diagnostics|
+ | - momentum    |<----->| mnc, gmredi      |
+ | - continuity  |       | exf, kpp, ...    |
+ | - tracer      |       |                  |
+ | - EOS         |       +------------------+
+ +---------------+
+\end{Verbatim}
+\caption{Arquitectura modular simplificada de MITgcm.}
+\label{fig:arquitectura}
+\end{figure}
+
+\section{Ecuaciones Resueltas}
+
+MITgcm resuelve las \textbf{ecuaciones primitivas oceánicas} bajo aproximación de Boussinesq e hidrostática (opcional: no-hidrostática):
+
+\subsection{Momento horizontal}
+\begin{equation}
+  \frac{\partial \mathbf{u}_h}{\partial t}
+  + \left(\mathbf{u} \cdot \nabla\right)\mathbf{u}_h
+  + f\,\hat{k} \times \mathbf{u}_h
+  = -\frac{1}{\rho_0}\nabla_h p
+  + \mathcal{F}_{\mathbf{u}}
+  \label{eq:momento}
+\end{equation}
+
+\subsection{Continuidad (Boussinesq)}
+\begin{equation}
+  \nabla \cdot \mathbf{u} = 0
+  \label{eq:continuidad}
+\end{equation}
+
+\subsection{Balance hidrostático (modo hidrostático)}
+\begin{equation}
+  \frac{\partial p}{\partial z} = -\rho\, g
+  \label{eq:hidrostatico}
+\end{equation}
+
+\subsection{Transporte de trazadores (temperatura y salinidad)}
+\begin{equation}
+  \frac{\partial \theta}{\partial t}
+  + \mathbf{u} \cdot \nabla\theta
+  = \mathcal{D}_\theta + \mathcal{F}_\theta
+  \label{eq:tracer}
+\end{equation}
+
+\subsection{Ecuación de estado lineal}
+En los experimentos de este proyecto se usa la ecuación de estado lineal:
+\begin{equation}
+  \rho = \rho_0 \left[1 - \alpha\,(\theta - \theta_0) + \beta\,(S - S_0)\right]
+  \label{eq:eos}
+\end{equation}
+donde $\alpha$ es el coeficiente de expansión térmica y $\beta$ el de contracción halina.
+
+\section{Malla y Discretización}
+
+MITgcm utiliza una \textbf{malla tipo Arakawa-C} escalonada: las velocidades $u$, $v$, $w$ se evalúan en las caras de las celdas, mientras que los escalares (temperatura, salinidad, presión) se evalúan en el centro. Esto garantiza conservación de masa y minimiza los modos de presión espurios.
+
+\begin{figure}[H]
+\centering
+\begin{Verbatim}[fontsize=\small, frame=single]
+        v(i,j+1)
+           |
+  u(i,j)--T(i,j)--u(i+1,j)     <- nivel k
+           |
+        v(i,j)
+           |
+         w(i,j,k+1)             <- cara inferior de la celda
+\end{Verbatim}
+\caption{Malla tipo Arakawa-C utilizada por MITgcm. Los escalares $T$, $S$, $p$ se ubican en el centro de la celda; las velocidades $u$, $v$, $w$ en las caras.}
+\label{fig:arakawa}
+\end{figure}
+
+La discretización temporal es \textbf{Adams-Bashforth de segundo orden} para los términos de advección, con un esquema implícito para la superficie libre y la difusión vertical.
+
+\section{Paralelismo con MPI}
+
+MITgcm divide el dominio computacional en \textbf{tiles} (subdominios rectangulares) distribuidos entre procesos MPI. Cada proceso opera sobre su tile local y se comunica con los vecinos mediante \textbf{regiones de halo} (celdas fantasma en los bordes). El número de tiles y su distribución se define en \texttt{code/SIZE.h} antes de compilar.
+
+\begin{lstlisting}[style=fortran, caption={Esquema de descomposición en tiles (SIZE.h)}]
+! Dominio global: Nx = sNx * nSx * nPx
+!                 Ny = sNy * nSy * nPy
+!
+! sNx, sNy : tamano de cada tile (puntos por tile)
+! nSx, nSy : tiles por proceso MPI
+! nPx, nPy : procesos MPI en X e Y
+!
+! Ejemplo de este proyecto: 4 procesos (2x2)
+PARAMETER ( sNx=35, sNy=22, nPx=2, nPy=2 )
+! => Dominio global: 560 x 352 puntos
+\end{lstlisting}
+
+\begin{notabox}
+Cambiar la descomposición MPI requiere \textbf{recompilar el modelo}, ya que \texttt{SIZE.h} es un archivo de cabecera que define arreglos en tiempo de compilación. El número de procesos en \texttt{mpirun -np N} debe ser exactamente $\texttt{nPx} \times \texttt{nPy}$.
+\end{notabox}
+
+\section{Ciclo de Vida de una Simulación}
+
+El flujo de trabajo típico con MITgcm sigue cinco pasos:
+
+\begin{enumerate}
+  \item \textbf{Configuración}: definir la geometría, malla, parámetros físicos y paquetes a usar. Se editan los archivos en \texttt{code/} (compilación) y \texttt{run/} (ejecución).
+  \item \textbf{Generación de entradas}: crear los archivos binarios de batimetría, condiciones iniciales y forzamiento con Python o MATLAB.
+  \item \textbf{Compilación}: ejecutar \texttt{genmake2} para generar el \texttt{Makefile} y luego \texttt{make} para producir el ejecutable \texttt{mitgcmuv}.
+  \item \textbf{Ejecución}: correr \texttt{mitgcmuv} (o \texttt{mpirun -np N ./mitgcmuv}) desde el directorio de ejecución con los archivos \texttt{data*}.
+  \item \textbf{Post-procesamiento}: leer los archivos NetCDF de salida con Python (\texttt{MITgcmutils}, \texttt{xarray}) y generar diagnósticos, figuras y animaciones.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\begin{Verbatim}[fontsize=\small, frame=single]
+  [1. Configuracion]          [2. Entradas binarias]
+   code/SIZE.h                 bathy.bin
+   code/packages.conf  --->    T_init.bin       --->  [3. Compilacion]
+   run/data                    wind.bin                genmake2
+   run/data.pkg                                        make depend
+   run/data.obcs                                       make
+                                                         |
+  [5. Post-procesamiento] <--- [4. Ejecucion]           v
+   Python / xarray              ./mitgcmuv         mitgcmuv
+   MITgcmutils                  output NetCDF
+   figuras / NPZ
+\end{Verbatim}
+\caption{Flujo de trabajo completo de una simulación con MITgcm.}
+\label{fig:workflow}
+\end{figure}
+
+\section{Archivos de Configuración Clave}
+
+Antes de ejecutar el modelo, el usuario debe preparar los siguientes archivos en el directorio de ejecución:
+
+\begin{table}[H]
+\centering
+\caption{Archivos de configuración principales de MITgcm en tiempo de ejecución.}
+\label{tab:config_files}
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+\textbf{Archivo} & \textbf{Contenido} \\
+\midrule
+\texttt{data}             & Parámetros físicos y numéricos principales (viscosidad, paso de tiempo, ecuación de estado, malla vertical, archivos de entrada). Organizado en namelists \texttt{\&PARM01} a \texttt{\&PARM05}. \\
+\texttt{data.pkg}         & Activa o desactiva los paquetes opcionales (\texttt{useMNC}, \texttt{useOBCS}, \texttt{useDiagnostics}, etc.). \\
+\texttt{data.diagnostics} & Configura qué variables se guardan, con qué frecuencia y en qué archivo de salida. \\
+\texttt{data.obcs}        & Parámetros de las condiciones de frontera abierta (tipo de radiación, espesor de la esponja, tiempos de relajación). \\
+\texttt{data.mnc}         & Opciones del paquete NetCDF (directorio de salida, convención de nombres de archivos). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Paquetes Principales de MITgcm}
+
+MITgcm provee 83 paquetes opcionales. Los más utilizados en simulaciones oceánicas costeras son:
+
+\begin{table}[H]
+\centering
+\caption{Selección de paquetes relevantes de MITgcm para simulaciones costeras y de ondas internas.}
+\label{tab:paquetes_todos}
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+\textbf{Paquete} & \textbf{Función} \\
+\midrule
+\texttt{obcs}        & Condiciones de frontera abierta: radiación de Orlanski, esponjas, condiciones de marea \\
+\texttt{diagnostics} & Motor de diagnósticos configurable: guarda cualquier variable interna con frecuencia arbitraria \\
+\texttt{mnc}         & Salida en formato NetCDF (compatible con Python, MATLAB, NCO) \\
+\texttt{exf}         & Forzamiento superficial externo: viento, flujos de calor, precipitación \\
+\texttt{kpp}         & Parametrización de la capa de mezcla superficial (K-Profile Parametrization) \\
+\texttt{gmredi}      & Parametrización de Gent-McWilliams/Redi para mezcla isopicnal \\
+\texttt{shap\_filt}  & Filtro de Shapiro para estabilidad numérica \\
+\texttt{rbcs}        & Relajación hacia condiciones de referencia (boundary conditions por relajación) \\
+\texttt{ptracers}    & Trazadores pasivos adicionales (ej. colorantes, edad del agua) \\
+\texttt{layers}      & Diagnósticos en coordenadas de densidad (capas isopicnales) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Formato de Salida y Lectura con Python}
+
+MITgcm puede escribir su salida en dos formatos principales:
+
+\begin{description}[leftmargin=2.5cm, style=nextline]
+  \item[Binario nativo] Archivos \texttt{.data} + \texttt{.meta}: formato propio de MITgcm, big-endian, leíble con \texttt{MITgcmutils.mds.rdmds()}.
+  \item[NetCDF (MNC)] Archivos \texttt{.nc}: estándar científico, leíble con \texttt{netCDF4}, \texttt{xarray}, \texttt{MITgcmutils.mnc}.
+\end{description}
+
+En este proyecto se usa exclusivamente la salida NetCDF a través del paquete \texttt{mnc}. Dentro de cada directorio \texttt{mnc\_000X/} se generan tres tipos de archivos:
+
+\begin{table}[H]
+\centering
+\caption{Tipos de archivos NetCDF generados por el paquete MNC de MITgcm.}
+\label{tab:nc_files}
+\begin{tabularx}{\textwidth}{llX}
+\toprule
+\textbf{Patrón de nombre} & \textbf{Tipo} & \textbf{Contenido} \\
+\midrule
+\texttt{grid.t*.nc}        & Malla estática   & Coordenadas espaciales ($XC$, $YC$, $RC$, $XG$, $YG$, $RF$), espaciados ($drF$, $dxF$, $dyF$) y factores de celda húmeda ($hFacC$, $hFacW$, $hFacS$) \\
+\texttt{state.*.nc}        & Estado del modelo & Variables dinámicas guardadas con el paquete \texttt{diagnostics}: velocidades ($U$, $V$, $W$), elevación superficial ($Eta$), temperatura ($Theta$), salinidad ($Salt$). La frecuencia de salida se configura en \texttt{data.diagnostics}. \\
+\texttt{diag\_rho.*.nc}    & Diagnósticos      & Variables adicionales configuradas por el usuario; en este proyecto: anomalía de densidad ($RHOAnoma$) cada 900 s \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{lstlisting}[style=python, caption={Lectura de archivos MNC de MITgcm con Python: malla, estado y diagnosticos}]
+import MITgcmutils as mit
+import numpy as np
+
+# ----------------------------------------------------------------
+# 1. Malla (archivo grid.t*.nc) -- estatica, solo se lee una vez
+# ----------------------------------------------------------------
+gr = mit.mnc.mnc_files('run_expand/mnc_000*/', 'grid.t*.nc')
+
+RC  = gr.variables['RC'][:]   # centros de celda verticales (nz,)  [m, negativo]
+RF  = gr.variables['RF'][:]   # caras verticales (nz+1,)           [m, negativo]
+drF = gr.variables['drF'][:]  # espesores de capa (nz,)            [m]
+XC  = gr.variables['XC'][:]   # coord. X del centro de celda (ny, nx) [m]
+YC  = gr.variables['YC'][:]   # coord. Y del centro de celda (ny, nx) [m]
+
+# Factores de celda humeda (1 = completamente sumergida, 0 = seca)
+hFacC = gr.variables['HFacC'][:]   # (nz, ny, nx) -- escalares
+hFacW = gr.variables['HFacW'][:]   # (nz, ny, nx) -- cara oeste (vel. U)
+hFacS = gr.variables['HFacS'][:]   # (nz, ny, nx) -- cara sur  (vel. V)
+
+# ----------------------------------------------------------------
+# 2. Estado del modelo (state.*.nc) -- variables dinamicas
+# ----------------------------------------------------------------
+st = mit.mnc.mnc_files('run_expand/mnc_000*/', 'state.*.nc')
+
+time  = st.variables['T'][:]          # tiempo (nt,)             [s]
+Eta   = st.variables['Eta'][:]        # elevacion superficial    (nt, ny, nx)   [m]
+U     = st.variables['UVEL'][:]       # vel. zonal               (nt, nz, ny, nx+1) [m/s]
+V     = st.variables['VVEL'][:]       # vel. meridional          (nt, nz, ny+1, nx) [m/s]
+W     = st.variables['WVEL'][:]       # vel. vertical            (nt, nz+1, ny, nx) [m/s]
+Theta = st.variables['THETA'][:]      # temperatura potencial    (nt, nz, ny, nx)   [C]
+Salt  = st.variables['SALT'][:]       # salinidad                (nt, nz, ny, nx)   [PSU]
+
+# ----------------------------------------------------------------
+# 3. Diagnosticos de densidad (diag_rho.*.nc)
+# ----------------------------------------------------------------
+nc = mit.mnc.mnc_files('run_expand/mnc_000*/', 'diag_rho.*.nc')
+
+rho_anom = nc.variables['RHOAnoma'][:]  # anomalia de densidad  (nt, nz, ny, nx) [kg/m3]
+time_rho = nc.variables['T'][:]         # tiempo del diagnostico (nt,)            [s]
+
+# ----------------------------------------------------------------
+# Ejemplo: perfil de densidad en una columna (i=280, j=315)
+# ----------------------------------------------------------------
+i, j = 280, 315
+col_rho = rho_anom[0, :, j, i]   # perfil vertical en t=0
+print(f"Profundidades: {RC}")
+print(f"RHOAnoma en (i={i}, j={j}): {col_rho}")
+\end{lstlisting}
+
+\begin{notabox}
+Las velocidades $U$ y $V$ están en una malla \textbf{escalonada} (Arakawa-C): $U$ tiene dimensión $nx+1$ en $x$ (caras oeste/este) y $V$ tiene dimensión $ny+1$ en $y$ (caras sur/norte). Para comparar con escalares en el centro de la celda es necesario promediar entre celdas adyacentes:
+\begin{lstlisting}[style=python]
+U_centro = 0.5 * (U[:, :, :, :-1] + U[:, :, :, 1:])  # (nt, nz, ny, nx)
+V_centro = 0.5 * (V[:, :, :-1, :] + V[:, :, 1:, :])  # (nt, nz, ny, nx)
+\end{lstlisting}
+\end{notabox}
+
+\section{Recursos de Aprendizaje}
+
+Para usuarios que inician con MITgcm se recomienda el siguiente orden de estudio:
+
+\begin{enumerate}
+  \item \textbf{Tutorial oficial}: \url{https://mitgcm.readthedocs.io/en/latest/} — incluye experimentos de ejemplo que van desde un cubo oceánico simple hasta configuraciones globales.
+  \item \textbf{Experimentos de verificación}: el directorio \texttt{verification/} del repositorio contiene $\sim$150 configuraciones de referencia listas para compilar y correr, abarcando desde cavidades 2D hasta corrientes costeras.
+  \item \textbf{Foro de usuarios}: \url{https://mitgcm.discourse.group/} — comunidad activa para resolver dudas técnicas.
+  \item \textbf{Repositorios de este proyecto}: los experimentos de ondas internas en bahía (Sección~\ref{sec:repos}) son un punto de partida concreto para configuraciones costeras con estratificación y condiciones de frontera abierta.
+\end{enumerate}
+
+% ============================================================
+\chapter{Instalación y Requisitos del Sistema}
+\label{ch:instalacion}
+% ============================================================
+
+Las instrucciones de esta sección cubren las dos plataformas principales en las que se ha desarrollado y ejecutado este proyecto: \textbf{macOS ARM64} (Apple Silicon, M1/M2/M3) y \textbf{Linux} (Ubuntu/Debian y CentOS/RHEL/Fedora). En ambos casos se sigue la misma secuencia: compilador Fortran $\to$ NetCDF $\to$ MPI (opcional) $\to$ Python.
+
+\section{Requisitos de Software}
+
+\subsection{Compilador Fortran}
+
+MITgcm está escrito principalmente en Fortran 77/90. Se requiere \textbf{gfortran} versión $\geq 9$ (recomendado: $\geq 12$).
+
+\subsubsection{macOS ARM64 (Apple Silicon)}
+
+\begin{lstlisting}[style=bash, caption={Instalación de gfortran en macOS ARM64 vía Homebrew}]
+# Instalar Homebrew si no está disponible
+/bin/bash -c "$(curl -fsSL \
+  https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+
+# Instalar GCC (incluye gfortran)
+brew install gcc
+
+# Verificar versión (puede aparecer como gfortran-13, gfortran-14, etc.)
+gfortran --version
+\end{lstlisting}
+
+\begin{notabox}
+En macOS ARM64, Homebrew instala los binarios en \texttt{/opt/homebrew/bin/}. El archivo de opciones de compilación \texttt{darwin\_arm64\_gfortran} detecta automáticamente la versión de gfortran y agrega la bandera \texttt{-fallow-argument-mismatch} para versiones $\geq 10$, necesaria para compatibilidad con código Fortran antiguo en MITgcm.
+\end{notabox}
+
+\subsubsection{Linux — Ubuntu / Debian}
+
+\begin{lstlisting}[style=bash, caption={Instalación de gfortran en Ubuntu/Debian}]
+sudo apt update
+sudo apt install -y gfortran gcc g++ make perl git
+
+# Verificar versión
+gfortran --version
+\end{lstlisting}
+
+\subsubsection{Linux — CentOS / RHEL / Fedora}
+
+\begin{lstlisting}[style=bash, caption={Instalación de gfortran en CentOS/RHEL/Fedora}]
+# CentOS 7 / RHEL 7
+sudo yum groupinstall -y "Development Tools"
+sudo yum install -y gcc-gfortran perl git
+
+# CentOS 8+ / RHEL 8+ / Fedora
+sudo dnf groupinstall -y "Development Tools"
+sudo dnf install -y gcc-gfortran perl git
+
+# Verificar versión
+gfortran --version
+\end{lstlisting}
+
+\begin{notabox}
+En clústeres de cómputo (HPC) con módulos de entorno (\texttt{module}), puede cargarse una versión específica del compilador con:
+\begin{verbatim}
+module avail gcc
+module load gcc/12.3.0
+\end{verbatim}
+\end{notabox}
+
+\subsection{Bibliotecas NetCDF}
+
+El paquete MNC de MITgcm requiere las bibliotecas NetCDF con soporte para Fortran (\texttt{libnetcdff}).
+
+\subsubsection{macOS ARM64}
+
+\begin{lstlisting}[style=bash, caption={Instalación de NetCDF en macOS ARM64 vía Homebrew}]
+brew install netcdf
+brew install netcdf-fortran
+
+# Verificar instalación
+nc-config --version
+nf-config --version
+
+# Rutas típicas en Apple Silicon:
+# Bibliotecas: /opt/homebrew/lib/
+# Cabeceras:   /opt/homebrew/include/
+\end{lstlisting}
+
+El archivo de opciones \texttt{tools/build\_options/darwin\_arm64\_gfortran} usa:
+\begin{lstlisting}[style=bash, caption={Rutas NetCDF en darwin\_arm64\_gfortran}]
+NETCDF_HOME=/opt/homebrew
+NETCDF_FLIBS="-L${NETCDF_HOME}/lib -lnetcdff -lnetcdf"
+NETCDF_INCDIR="${NETCDF_HOME}/include"
+\end{lstlisting}
+
+\begin{advertenciabox}
+Si NetCDF está instalado en otra ruta (por ejemplo \texttt{/usr/local} en un Mac Intel), editar \texttt{NETCDF\_HOME} en el archivo de opciones antes de compilar.
+\end{advertenciabox}
+
+\subsubsection{Linux — Ubuntu / Debian}
+
+\begin{lstlisting}[style=bash, caption={Instalación de NetCDF en Ubuntu/Debian}]
+sudo apt install -y libnetcdf-dev libnetcdff-dev
+
+# Verificar rutas
+nc-config --includedir     # tipicamente /usr/include
+nc-config --libdir         # tipicamente /usr/lib/x86_64-linux-gnu
+nf-config --flibs          # flags para el linker Fortran
+\end{lstlisting}
+
+Para usar estas rutas en MITgcm, crear o copiar un archivo de opciones de compilación para Linux. La manera más sencilla es usar el archivo genérico provisto por MITgcm:
+
+\begin{lstlisting}[style=bash, caption={Uso del archivo de opciones Linux genérico de MITgcm}]
+# MITgcm provee un archivo para Linux con gfortran
+ls tools/build_options/linux_amd64_gfortran    # para x86-64
+ls tools/build_options/linux_aarch64_gfortran  # para ARM64 (si existe)
+
+# Editarlo para ajustar NETCDF_HOME si es necesario:
+NETCDF_HOME=/usr    # ruta raíz de NetCDF en Ubuntu/Debian
+\end{lstlisting}
+
+\subsubsection{Linux — CentOS / RHEL / Fedora}
+
+\begin{lstlisting}[style=bash, caption={Instalación de NetCDF en CentOS/RHEL/Fedora}]
+# CentOS 7 / RHEL 7 (requiere EPEL)
+sudo yum install -y epel-release
+sudo yum install -y netcdf-devel netcdf-fortran-devel
+
+# CentOS 8+ / Fedora
+sudo dnf install -y netcdf-devel netcdf-fortran-devel
+
+# Verificar
+nc-config --version
+nf-config --version
+\end{lstlisting}
+
+\begin{notabox}
+En clústeres HPC, NetCDF frecuentemente se provee como módulo:
+\begin{verbatim}
+module load netcdf/4.9.2-gfortran
+export NETCDF_HOME=$(nc-config --prefix)
+\end{verbatim}
+\end{notabox}
+
+\subsection{MPI (Paralelismo, Opcional)}
+
+El uso de MPI permite distribuir el dominio computacional entre múltiples procesos. La configuración de este experimento usa 4 procesos MPI ($2 \times 2$), como se detalla en la Sección~\ref{sec:sizeh}.
+
+\subsubsection{macOS ARM64}
+
+\begin{lstlisting}[style=bash, caption={Instalación de Open MPI en macOS ARM64}]
+brew install open-mpi
+
+# Verificar
+mpirun --version
+mpif90 --version
+mpicc --version
+\end{lstlisting}
+
+\subsubsection{Linux — Ubuntu / Debian}
+
+\begin{lstlisting}[style=bash, caption={Instalación de Open MPI en Ubuntu/Debian}]
+sudo apt install -y openmpi-bin libopenmpi-dev
+
+# Alternativa: MPICH
+sudo apt install -y mpich libmpich-dev
+
+# Verificar
+mpirun --version
+mpif90 --version
+mpicc --version
+\end{lstlisting}
+
+\subsubsection{Linux — CentOS / RHEL / Fedora}
+
+\begin{lstlisting}[style=bash, caption={Instalación de Open MPI en CentOS/RHEL/Fedora}]
+# CentOS 7 / RHEL 7
+sudo yum install -y openmpi openmpi-devel
+# Agregar al PATH:
+echo 'export PATH=/usr/lib64/openmpi/bin:$PATH' >> ~/.bashrc
+echo 'export LD_LIBRARY_PATH=/usr/lib64/openmpi/lib:$LD_LIBRARY_PATH' >> ~/.bashrc
+source ~/.bashrc
+
+# CentOS 8+ / Fedora
+sudo dnf install -y openmpi openmpi-devel
+module load mpi/openmpi-aarch64   # o x86_64 segun arquitectura
+
+# Verificar
+mpirun --version
+\end{lstlisting}
+
+\begin{notabox}
+En clústeres HPC, MPI suele estar disponible como módulo precompilado con el compilador correcto:
+\begin{verbatim}
+module load openmpi/4.1.5-gcc12
+\end{verbatim}
+Es importante que el MPI cargado haya sido compilado con la misma versión de \texttt{gfortran} que se usará para compilar MITgcm, para evitar incompatibilidades en el enlazado.
+\end{notabox}
+
+\subsection{Python}
+
+Para el pre-procesamiento (generación de archivos de entrada binarios) y el post-procesamiento. Se recomienda gestionar el entorno con \textbf{conda} o \textbf{mamba}.
+
+\subsubsection{macOS ARM64}
+
+\begin{lstlisting}[style=bash, caption={Instalación de Python en macOS ARM64 (Miniforge)}]
+# Descargar Miniforge para Apple Silicon (ARM64)
+# https://github.com/conda-forge/miniforge
+curl -L https://github.com/conda-forge/miniforge/releases/latest/download/\
+Miniforge3-MacOSX-arm64.sh -o miniforge.sh
+bash miniforge.sh
+
+# Crear entorno
+conda create -n mitgcm python=3.11
+conda activate mitgcm
+
+# Instalar dependencias
+pip install numpy scipy matplotlib netCDF4 xarray jupyter seaborn
+pip install ffmpeg-python MITgcmutils
+\end{lstlisting}
+
+\subsubsection{Linux — Ubuntu / Debian}
+
+\begin{lstlisting}[style=bash, caption={Instalación de Python en Ubuntu/Debian}]
+# Opcion 1: via gestor de paquetes del sistema
+sudo apt install -y python3 python3-pip python3-venv
+
+# Crear entorno virtual
+python3 -m venv ~/envs/mitgcm
+source ~/envs/mitgcm/bin/activate
+
+# Instalar dependencias
+pip install numpy scipy matplotlib netCDF4 xarray jupyter seaborn
+pip install ffmpeg-python MITgcmutils
+
+# Opcion 2 (recomendada en HPC): via Miniforge
+curl -L https://github.com/conda-forge/miniforge/releases/latest/download/\
+Miniforge3-Linux-x86_64.sh -o miniforge.sh   # x86_64
+# o: Miniforge3-Linux-aarch64.sh               # ARM64
+bash miniforge.sh
+conda create -n mitgcm python=3.11
+conda activate mitgcm
+pip install numpy scipy matplotlib netCDF4 xarray jupyter seaborn \
+            ffmpeg-python MITgcmutils
+\end{lstlisting}
+
+\subsubsection{Linux — CentOS / RHEL / Fedora}
+
+\begin{lstlisting}[style=bash, caption={Instalación de Python en CentOS/RHEL/Fedora}]
+# CentOS 7 requiere habilitar SCL para Python 3.11+
+sudo yum install -y centos-release-scl
+sudo yum install -y rh-python38
+scl enable rh-python38 bash
+
+# CentOS 8+ / Fedora: Python 3 disponible directamente
+sudo dnf install -y python3 python3-pip
+
+# En cualquier caso, usar Miniforge es mas portable:
+curl -L https://github.com/conda-forge/miniforge/releases/latest/download/\
+Miniforge3-Linux-x86_64.sh -o miniforge.sh
+bash miniforge.sh
+conda create -n mitgcm python=3.11
+conda activate mitgcm
+pip install numpy scipy matplotlib netCDF4 xarray jupyter seaborn \
+            ffmpeg-python MITgcmutils
+\end{lstlisting}
+
+\begin{table}[H]
+\centering
+\caption{Dependencias de Python requeridas (comunes a todas las plataformas).}
+\label{tab:python}
+\begin{tabular}{lll}
+\toprule
+\textbf{Paquete} & \textbf{Versión mín.} & \textbf{Uso} \\
+\midrule
+\texttt{numpy} & 1.24 & Operaciones numéricas, lectura de binarios \\
+\texttt{scipy} & 1.10 & Cálculo espectral (FFT), modos verticales \\
+\texttt{matplotlib} & 3.7 & Visualización, animaciones \\
+\texttt{netCDF4} & 1.6 & Lectura/escritura de archivos NetCDF \\
+\texttt{xarray} & 2023 & Manejo de datos multidimensionales \\
+\texttt{MITgcmutils} & 0.3 & Lectura de salidas MNC \\
+\texttt{seaborn} & 0.12 & Estilo de figuras para publicación \\
+\texttt{jupyter} & cualquiera & Cuadernos de pre- y post-procesamiento \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Resumen de Dependencias por Plataforma}
+
+\begin{table}[H]
+\centering
+\caption{Comandos de instalación resumidos por plataforma y herramienta.}
+\label{tab:resumen_deps}
+\begin{tabularx}{\textwidth}{lXX}
+\toprule
+\textbf{Herramienta} & \textbf{macOS ARM64} & \textbf{Linux (Ubuntu/Debian)} \\
+\midrule
+gfortran & \texttt{brew install gcc} & \texttt{apt install gfortran} \\
+NetCDF & \texttt{brew install netcdf netcdf-fortran} & \texttt{apt install libnetcdf-dev libnetcdff-dev} \\
+Open MPI & \texttt{brew install open-mpi} & \texttt{apt install openmpi-bin libopenmpi-dev} \\
+Python & Miniforge ARM64 & Miniforge x86\_64 o \texttt{apt install python3} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Obtención del Código Fuente de MITgcm}
+
+\begin{lstlisting}[style=bash, caption={Clonado del repositorio oficial de MITgcm}]
+# Clonar el repositorio oficial de MITgcm
+git clone https://github.com/MITgcm/MITgcm.git
+
+# Especificando una ruta destino
+git clone https://github.com/MITgcm/MITgcm.git /ruta/al/MITgcm
+\end{lstlisting}
+
+\subsection{Repositorios del Proyecto IWBay}
+\label{sec:repos}
+
+Este proyecto reúne experimentos numéricos diseñados para estudiar el \textbf{efecto de la estratificación oceánica en la generación de ondas internas por efecto de un seiche dentro de una bahía rectangular conectada a un océano estratificado}. Para ello se comparan tres perfiles de densidad bajo el mismo forzamiento y geometría, permitiendo aislar la contribución de la estratificación a la dinámica baroClínica inducida por el seiche barotropico.
+
+Los repositorios del proyecto están disponibles públicamente en GitHub y deben clonarse \textbf{dentro del directorio} \texttt{verification/} de la instalación de MITgcm, ya que los scripts de compilación asumen la ruta relativa \texttt{../../../tools/genmake2}.
+
+\begin{table}[H]
+\centering
+\caption{Repositorios GitHub del proyecto IWBay — ondas internas en una bahía estratificada.}
+\label{tab:repos}
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+\textbf{Repositorio} & \textbf{URL} \\
+\midrule
+Estratificación realista (climatología Feb.) & \url{https://github.com/Estebanovich/BayIW_Rectan} \\
+Estratificación de dos capas (idealizada)    & \url{https://github.com/Estebanovich/BayIW_Rectan_2layer} \\
+Estratificación lineal ($N^2$ uniforme)      & \url{https://github.com/Estebanovich/BayIW_Rectan_linear} \\
+Post-procesamiento y análisis                & \url{https://github.com/Estebanovich/-IWBayMITgcm-postprocessing} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{lstlisting}[style=bash, caption={Clonado completo de los repositorios del proyecto IWBay}]
+# Definir la raiz de MITgcm
+MITGCM_ROOT=/ruta/al/MITgcm
+
+# Clonar los tres escenarios de estratificacion dentro de verification/
+cd $MITGCM_ROOT/verification/
+
+# Caso 1: estratificacion realista (climatologia de febrero T/S)
+git clone https://github.com/Estebanovich/BayIW_Rectan.git
+
+# Caso 2: estratificacion de dos capas (interfaz de densidad discreta)
+git clone https://github.com/Estebanovich/BayIW_Rectan_2layer.git
+
+# Caso 3: estratificacion lineal (N^2 uniforme, sin picnoclina)
+git clone https://github.com/Estebanovich/BayIW_Rectan_linear.git
+
+# Post-procesamiento y analisis (clonado como Output_IWBay)
+git clone https://github.com/Estebanovich/-IWBayMITgcm-postprocessing.git \
+    Output_IWBay
+\end{lstlisting}
+
+\begin{notabox}
+El repositorio de post-procesamiento se clona con el alias \texttt{Output\_IWBay} para que las rutas asumidas por los scripts de Python sean correctas (ver Capítulo~\ref{ch:postprocesamiento}). Cada uno de los tres repositorios de simulación contiene una configuración independiente del modelo (parámetros de estratificación, condiciones iniciales, forzamiento) que permite reproducir y comparar la respuesta baroClínica de la bahía bajo distintos perfiles de densidad.
+\end{notabox}
+
+\begin{lstlisting}[style=bash, caption={Estructura resultante tras clonar todos los repositorios}]
+MITgcm/
++-- tools/
+|   +-- genmake2
+|   +-- build_options/
+|       +-- darwin_arm64_gfortran
++-- verification/
+    +-- BayIW_Rectan/               <- git clone BayIW_Rectan
+    +-- BayIW_Rectan_2layer/        <- git clone BayIW_Rectan_2layer
+    +-- BayIW_Rectan_linear/        <- git clone BayIW_Rectan_linear
+    +-- Output_IWBay/               <- git clone -IWBayMITgcm-postprocessing
+\end{lstlisting}
+
+\begin{advertenciabox}
+Si los repositorios son privados, es necesario autenticarse previamente con GitHub. La forma recomendada es mediante una \textbf{clave SSH}:
+\begin{verbatim}
+ssh-keygen -t ed25519 -C "tu@email.com"
+# Agregar la clave publica en: GitHub -> Settings -> SSH keys
+git clone git@github.com:Estebanovich/BayIW_Rectan.git
+\end{verbatim}
+\end{advertenciabox}
+
+\section{Estructura de Directorios del Repositorio}
+
+\begin{Verbatim}[fontsize=\small, frame=single, commandchars=\\\{\}]
+MITgcm/
++-- model/src/          # Código fuente Fortran del núcleo del modelo (160 archivos)
++-- pkg/                # Paquetes opcionales (83: obcs, diagnostics, mnc, ...)
++-- eesupp/             # Entorno de ejecución (MPI / CPU único)
++-- tools/
+|   +-- genmake2        # Generador de Makefile (Perl)
+|   +-- build_options/
+|       +-- darwin_arm64_gfortran   ← Archivo de opciones para macOS ARM64
++-- verification/
+    +-- BayIW_Rectan/               ← Experimento: estratificación realista
+    +-- BayIW_Rectan_2layer/        ← Experimento: dos capas
+    +-- BayIW_Rectan_linear/        ← Experimento: lineal (en disco externo)
+    +-- Output_IWBay/               ← Post-procesamiento y análisis
+\end{Verbatim}
+
+% ============================================================
+\chapter{Configuración del Modelo}
+\label{ch:config}
+% ============================================================
+
+\section{Parámetros Comunes a los Tres Experimentos}
+\label{sec:params_comunes}
+
+Los tres escenarios comparten la misma infraestructura numérica. Los parámetros comunes se listan en la Tabla~\ref{tab:params}.
+
+\begin{table}[H]
+\centering
+\caption{Parámetros físicos y numéricos comunes a los tres experimentos.}
+\label{tab:params}
+\begin{tabularx}{\textwidth}{l l X}
+\toprule
+\textbf{Parámetro} & \textbf{Valor} & \textbf{Descripción} \\
+\midrule
+Tipo de malla & Cartesiana & Coordenadas $(x, y, z)$ \\
+Puntos horizontales & $560 \times 352$ & ($N_x \times N_y$) \\
+Resolución horizontal & $\approx \SI{5}{km}$ & Uniforme con ligera expansión en bordes \\
+Dominio total & $\SI{2805}{km} \times \SI{1765}{km}$ & ($x \times y$) \\
+Niveles verticales & 50 & Malla estirada \\
+Paso de tiempo ($\Delta t$) & \SI{30}{s} & \\
+Duración total & \SI{432000}{s} ($\approx$5 días) & Dos etapas \\
+Ecuación de estado & Lineal & $\rho = \rho_0(1 - \alpha T + \beta S)$ \\
+Superficie libre & Implícita & \\
+Viscosidad lateral & \SI{100}{m^2.s^{-1}} & Harmónica horizontal \\
+Viscosidad vertical & \SI{1e-5}{m^2.s^{-1}} & \\
+Difusividad lateral & \SI{100}{m^2.s^{-1}} & \\
+Difusividad vertical & \SI{1e-5}{m^2.s^{-1}} & \\
+Coriolis ($f_0$) & \SI{6.97e-5}{s^{-1}} & Plano-$f$ \\
+Exp.\ térmica ($\alpha$) & \SI{2e-4}{K^{-1}} & \\
+Gravedad & \SI{9.81}{m.s^{-2}} & \\
+Cond.\ de frontera & Orlanski + esponja & Sur, oeste, este \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Malla Vertical}
+
+La malla vertical es estirada: alta resolución cerca de la superficie y resolución gruesa en profundidad. Los espesores de capa \texttt{delR} en el archivo \texttt{data} van aproximadamente de \SI{1}{m} en la superficie hasta \SI{46}{m} en el fondo.
+
+\begin{table}[H]
+\centering
+\caption{Niveles verticales representativos (primeros y últimos).}
+\label{tab:vertical}
+\begin{tabular}{ccc}
+\toprule
+\textbf{Nivel k} & \textbf{$\Delta z$ (m)} & \textbf{Profundidad aprox.\ del centro (m)} \\
+\midrule
+1 & 1.0 & 0.5 \\
+2 & 1.5 & 1.75 \\
+5 & 5.0 & $\sim$10 \\
+10 & 10.0 & $\sim$40 \\
+20 & 20.0 & $\sim$150 \\
+30 & 30.0 & $\sim$350 \\
+50 & 45.8 & $\sim$950 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Frecuencias de Referencia del Sistema}
+\label{sec:frecuencias}
+
+Las frecuencias características del sistema determinan el régimen dinámico de las ondas internas simuladas. La Tabla~\ref{tab:frecuencias} resume las frecuencias relevantes obtenidas del análisis espectral de las salidas del modelo.
+
+\begin{table}[H]
+\centering
+\caption{Frecuencias de referencia del sistema (calculadas a partir de los parámetros del modelo y del análisis espectral).}
+\label{tab:frecuencias}
+\begin{tabular}{lllp{6cm}}
+\toprule
+\textbf{Frecuencia (cph)} & \textbf{Período} & \textbf{Origen} & \textbf{Descripción} \\
+\midrule
+0.0399 & 25.0 h & Teórico & Frecuencia inercial $f_0/(2\pi)$ \\
+0.0429 & 23.3 h & Observado & Pico cuasi-inercial en $\Delta W$ (todos los escenarios, interior de bahía) \\
+0.2495 & 4.0 h  & Observado & Seiche barotropico dominante en $\Delta\eta$ (todos los escenarios) \\
+0.3034 & 3.3 h  & Teórico & Seiche barotropico de cuarto de onda: $f = c_{bt}/(4L)$, $c_{bt} = \sqrt{gH_\text{bah}} = \SI{40.11}{m.s^{-1}}$ \\
+
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{notabox}
+La frecuencia inercial correcta es $f_\text{cph} = f_0/(2\pi) \times 3600 = \SI{0.0399}{cph}$. El seiche observado en $\Delta\eta$ a \SI{0.2495}{cph} es $6.2\times$ super-inercial y cae dentro de la banda de ondas internas de gravedad ($f_0 < \omega < N$).
+
+La diferencia de 18\,\% entre la frecuencia teórica del seiche (\SI{0.3034}{cph}) y la observada (\SI{0.2495}{cph}) es esperable y se atribuye a la \textit{corrección de extremo abierto} (radiación hacia el océano exterior): la longitud efectiva de resonancia es algo mayor que $L = \SI{119}{km}$.
+\end{notabox}
+
+\section{Geometría de Estaciones de Observación}
+\label{sec:estaciones}
+
+Las series temporales de las variables del modelo se extraen en siete estaciones virtuales fijas definidas por índices de malla $(i, j)$. Todas están centradas en $i = 280$ (eje de la bahía), variando únicamente la posición meridional $j$.
+
+\begin{table}[H]
+\centering
+\caption{Geometría de las estaciones de observación. Todas las diferencias se calculan como $\Delta X = X_\text{bay} - X_\text{nobay}$.}
+\label{tab:estaciones}
+\begin{tabular}{llllp{5.5cm}}
+\toprule
+\textbf{Estación} & \textbf{i} & \textbf{j} & \textbf{Color} & \textbf{Ubicación / rol} \\
+\midrule
+Seiche  & 280 & 345 & violeta (\texttt{\#9d02d7}) & Interior de la bahía (cabeza) \\
+Seiche2 & 280 & 325 & dorado  (\texttt{\#ffd700}) & Interior de la bahía (boca) \\
+Omega   & 280 & 315 & cian                        & Salida de la bahía (eje) \\
+A       & 230 & 315 & rosa    (\texttt{\#ea5f94}) & Flanco izquierdo de la boca \\
+B       & 330 & 315 & azul    (\texttt{\#0000ff}) & Flanco derecho de la boca \\
+C       & 280 & 265 & salmón  (\texttt{\#fa8775}) & Océano abierto, 50 celdas al sur \\
+Gamma   & 280 & 215 & verde lima                  & Campo lejano, $\sim$130 celdas al sur \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{notabox}
+Las estaciones Seiche y Seiche2 se encuentran en agua somera dentro de la bahía ($H_\text{bah} = \SI{164}{m}$).
+\end{notabox}
+
+\section{Descomposición del Dominio (SIZE.h)}
+\label{sec:sizeh}
+
+El archivo \texttt{code/SIZE.h} define la descomposición del dominio para MPI. Es idéntico en los tres experimentos:
+
+\begin{lstlisting}[style=fortran, caption={Contenido de code/SIZE.h — descomposición del dominio}]
+CBOP
+C     !ROUTINE: SIZE.h
+C     !INTERFACE:
+C     include SIZE.h
+C     !DESCRIPTION:
+C     SIZE.h defines array dimensions used throughout MITgcm.
+
+#ifdef ALLOW_USE_MPI
+      INTEGER sNx, sNy, OLx, OLy, nSx, nSy, nPx, nPy, Nx, Ny, Nr
+      PARAMETER (
+     &           sNx =  35,   ! Puntos por tile en X
+     &           sNy =  22,   ! Puntos por tile en Y
+     &           OLx =   3,   ! Halo en X
+     &           OLy =   3,   ! Halo en Y
+     &           nSx =   1,   ! Tiles por proceso en X
+     &           nSy =   1,   ! Tiles por proceso en Y
+     &           nPx =   2,   ! Procesos MPI en X
+     &           nPy =   2,   ! Procesos MPI en Y
+     &           Nx  = sNx*nSx*nPx,  ! = 70  (global X por proc MPI)
+     &           Ny  = sNy*nSy*nPy,  ! = 44  (global Y por proc MPI)
+     &           Nr  =  50 )  ! Niveles verticales
+#endif
+CEOP
+\end{lstlisting}
+
+\begin{infobox}
+La malla global es $N_x = \texttt{sNx} \times \texttt{nSx} \times \texttt{nPx} = 35 \times 8 \times 2 = 560$ puntos en $x$, y $N_y = \texttt{sNy} \times \texttt{nSy} \times \texttt{nPy} = 22 \times 8 \times 2 = 352$ en $y$. Con 4 procesos MPI ($2 \times 2$) y 8 tiles por proceso, cada proceso maneja $8$ tiles de tamaño $35 \times 22$ (más halos de 3 celdas).
+\end{infobox}
+
+La malla total resultante es:
+\[
+  N_x = 35 \times 1 \times 2 \times 2 = 560, \qquad
+  N_y = 22 \times 1 \times 2 \times 2 = 352, \qquad
+  N_r = 50
+\]
+
+\section{Paquetes Activados (packages.conf)}
+
+\begin{lstlisting}[style=namelist, caption={Contenido de code/packages.conf}]
+gfd
+obcs
+diagnostics
+mnc
+\end{lstlisting}
+
+\begin{table}[H]
+\centering
+\caption{Descripción de los paquetes MITgcm activados.}
+\label{tab:packages}
+\begin{tabular}{lp{10cm}}
+\toprule
+\textbf{Paquete} & \textbf{Función} \\
+\midrule
+\texttt{gfd} & Núcleo de dinámica de fluidos geofísicos (paquete base) \\
+\texttt{obcs} & Condiciones de frontera abierta (Open Boundary Conditions): radiación de Orlanski en los bordes sur, oeste y este, con una capa esponja de 10 celdas \\
+\texttt{diagnostics} & Motor de diagnósticos: permite configurar campos de salida (en este caso \texttt{RHOAnoma}) con frecuencias arbitrarias sin recompilar \\
+\texttt{mnc} & Multi-NetCDF: escribe la salida del modelo en archivos NetCDF (.nc), creando un directorio \texttt{mnc\_000X/} por cada rango MPI \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Condiciones de Frontera Abierta (OBCS)}
+
+\begin{lstlisting}[style=namelist, caption={Fragmento del archivo data.obcs}]
+ &OBCS_PARM01
+  OB_Jsouth = 352*-1,   ! frontera sur activa en toda la X
+  OB_Iwest  = 352*1,    ! frontera oeste activa en toda la Y
+  OB_Ieast  = 352*-1,   ! frontera este activa en toda la Y
+ /
+ &OBCS_PARM02
+  useOrlanskiNorth = .FALSE.,
+  useOrlanskiSouth = .TRUE.,
+  useOrlanskiWest  = .TRUE.,
+  useOrlanskiEast  = .TRUE.,
+ /
+ &OBCS_PARM03
+  OBCS_balanceFacN = 0.,
+  OBCS_balanceFacS = -1.,
+  OBCS_balanceFacW =  1.,
+  OBCS_balanceFacE =  1.,
+ /
+ &OBCS_PARM04
+  ! Capa esponja: 10 celdas
+  spongeThickness    = 10,
+  Vrelaxobcsinner    = 600.,   ! tiempo de relajacion interior (s)
+  Vrelaxobcsouter    = 90.,    ! tiempo de relajacion en borde  (s)
+ /
+\end{lstlisting}
+
+\section{Configuración de Diagnósticos}
+
+\begin{lstlisting}[style=namelist, caption={Contenido de run\_expand/data.diagnostics}]
+ &DIAGNOSTICS_LIST
+  fields(1,1) = 'RHOAnoma',
+  filename(1) = 'diag_rho',
+  frequency(1) = -900.,   ! salida de snapshot cada 900 s (15 min)
+ /
+\end{lstlisting}
+
+La variable \texttt{RHOAnoma} es la anomalía de densidad $\rho' = \rho - \rho_\text{ref}$, siendo $\rho_\text{ref}$ el perfil de referencia hidrostático. Esta es la variable primaria para el análisis de ondas internas.
+
+% ============================================================
+\chapter{Experimento 1: Estratificación Realista (BayIW\_Rectan)}
+\label{ch:realista}
+% ============================================================
+
+\section{Descripción}
+
+El experimento realista inicializa el modelo con perfiles de temperatura y salinidad de la \textbf{climatología de febrero}. Las condiciones de forzamiento y la geometría de la bahía corresponden al escenario más cercano a las condiciones oceánicas reales en la región de estudio.
+
+\section{Parámetros Específicos}
+
+\begin{table}[H]
+\centering
+\caption{Parámetros específicos del experimento realista.}
+\label{tab:real_params}
+\begin{tabular}{lll}
+\toprule
+\textbf{Parámetro} & \textbf{Valor} & \textbf{Descripción} \\
+\midrule
+\texttt{tRef} & \SI{16.582}{\celsius} & Temperatura de referencia uniforme \\
+\texttt{sRef} & \SI{33.6}{PSU} & Salinidad de referencia uniforme \\
+$\alpha$ (tAlpha) & \SI{2e-4}{K^{-1}} & Expansión térmica \\
+$\beta$ (sBeta) & \SI{7.4e-4}{PSU^{-1}} & Contracción halina \\
+\texttt{saltStepping} & \texttt{.TRUE.} & Evolución temporal de la salinidad activa \\
+Archivo T inicial & \texttt{feb\_temp\_50zlev\_560x352.bin} & Climatología de febrero \\
+Archivo S inicial & \texttt{feb\_salt\_50zlev\_560x352.bin} & Climatología de febrero \\
+Archivo de viento & \texttt{tau\_y\_periodic\_560x352.bin} & Forzamiento meridional periódico \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Forzamiento de Viento}
+\label{sec:forzamiento}
+
+El viento se aplica únicamente en la \textbf{Etapa 1} (ver Sección~\ref{sec:dos_etapas}) como un \textbf{pulso gaussiano meridional} de corta duración. El forzamiento cesa dentro de las primeras horas de la simulación, dejando al océano en oscilación libre durante las $\sim$57.5 h restantes de la Etapa 1 y las 60 h completas de la Etapa 2.
+
+\begin{table}[H]
+\centering
+\caption{Características del forzamiento de viento (todos los experimentos).}
+\label{tab:viento}
+\begin{tabular}{lll}
+\toprule
+\textbf{Parámetro} & \textbf{Valor} & \textbf{Descripción} \\
+\midrule
+Forma temporal & Gaussiana (media mitad) & Centro en $t = 2.5$ h, $\sigma = 1$ h \\
+Duración efectiva & $\sim$2.5 h & Nulo para $t > 2.5$ h \\
+Esfuerzo máximo ($\tau_{\max}$) & \SI{0.10}{N.m^{-2}} & Componente meridional \\
+Forma espacial & Parche gaussiano & Centro $(c_x, c_y) = (280, 320)$ \\
+Radio espacial & 60 celdas & \\
+Archivo binario & \texttt{tau\_y\_periodic\_560x352.bin} & \\
+Activación & Solo Etapa 1 (\texttt{\&PARM05}) & Comentado en Etapa 2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{notabox}
+El pulso gaussiano impulsivo es el mecanismo clásico para excitar oscilaciones cercanas a la frecuencia inercial (\textit{near-inertial wake}). Al cesar el forzamiento en $t \approx 2.5$ h, el océano queda en oscilación libre y las ondas internas generadas se propagan y decaen durante las etapas restantes.
+\end{notabox}
+
+\section{Estructura del Directorio}
+
+\begin{Verbatim}[fontsize=\small, frame=single]
+BayIW_Rectan/
++-- build/                        # Objetos y ejecutable compilado (mitgcmuv)
++-- code/
+|   +-- SIZE.h                    # Descomposicion del dominio
+|   +-- packages.conf             # Paquetes habilitados
+|   +-- OBCS_OPTIONS.h            # Opciones de OBCS
+|   +-- DIAGNOSTICS_SIZE.h       # Tamanio de buffers de diagnosticos
++-- input/
+|   +-- feb_temp_50zlev_560x352.bin      # Temperatura inicial (Feb)
+|   +-- feb_salt_50zlev_560x352.bin      # Salinidad inicial (Feb)
+|   +-- tau_y_periodic_560x352.bin       # Forzamiento de viento
+|   +-- bathy_bay_560x352.bin            # Batimetría con bahía
+|   +-- bathy_nobay_560x352.bin          # Batimetría sin bahía
+|   +-- delX_560.bin                     # Espaciado horizontal en X
+|   +-- delY_352.bin                     # Espaciado horizontal en Y
+|   +-- make_T_S_binary_files.ipynb      # Genera perfiles T/S climatológicos
+|   +-- make_wind_forcing.ipynb          # Genera forzamiento de viento gaussiano
+|   +-- make_binary_bahia_01_expand.ipynb# Genera batimetría con bahía (binario)
+|   +-- make_binary_nobahia_01_expand.ipynb # Genera batimetría sin bahía
+|   +-- compute_wind_energy.ipynb        # Calcula energía del viento
+|   +-- check_output*.ipynb              # Post-procesamiento y visualización
++-- run_expand/          # Directorio de ejecución con bahía
+|   +-- data             # Parámetros principales del modelo
+|   +-- data.diagnostics
+|   +-- data.obcs
+|   +-- data.pkg
+|   +-- data.mnc
+|   +-- mnc_000*/        # Salida NetCDF (1 directorio por rango MPI)
++-- run_expand_nobay/    # Directorio de ejecución sin bahía (control)
++-- compile_and_run_expand.sh
++-- run_expands.sh
+\end{Verbatim}
+
+\begin{table}[H]
+\centering
+\caption{Notebooks en \texttt{BayIW\_Rectan/input/} para generación de archivos de entrada.}
+\label{tab:ipynb_real}
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+\textbf{Notebook} & \textbf{Función} \\
+\midrule
+\texttt{make\_T\_S\_binary\_files.ipynb} & Genera los perfiles de temperatura y salinidad de la climatología de febrero \\
+\texttt{make\_wind\_forcing.ipynb} & Genera el forzamiento de viento como pulso gaussiano meridional \\
+\texttt{make\_wind\_forcing\_exp.ipynb} & Variante para rejilla expandida \\
+\texttt{make\_binary\_bahia\_01\_expand.ipynb} & Convierte la batimetría (con bahía) a formato binario MITgcm \\
+\texttt{make\_binary\_nobahia\_01\_expand.ipynb} & Convierte la batimetría (sin bahía) a formato binario MITgcm \\
+\texttt{compute\_wind\_energy.ipynb} & Calcula la energía transferida al océano por el pulso de viento \\
+\texttt{check\_output\_expand.ipynb} & Post-procesamiento y visualización de la salida del modelo \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figs/doc_hov_realistic.png}
+\caption{Diagramas de Hovmöller de las diferencias $U$, $V$, $W$ y $\Theta$ (bahía $-$ control) en las estaciones A, B, C y Omega para el experimento realista. La columna izquierda muestra los perfiles de modos normales verticales. La línea discontinua vertical indica el fin de la etapa de forzamiento.}
+\label{fig:hov_realistic}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figs/doc_zoom_temp_realistic.png}
+\caption{Anomalía de temperatura $\Delta\Theta$ a $z = 110$ m en la región de la bahía (experimento realista). Los nueve paneles muestran la evolución temporal desde $t = 0$ hasta $t = 120$ h. Los puntos de colores indican las estaciones de observación.}
+\label{fig:zoom_temp_realistic}
+\end{figure}
+
+% ============================================================
+\chapter{Experimento 2: Estratificación de Dos Capas (BayIW\_Rectan\_2layer)}
+\label{ch:doscapas}
+% ============================================================
+
+\section{Descripción}
+
+El experimento de dos capas utiliza un perfil de temperatura escalonado que divide la columna de agua en dos capas con densidades distintas, separadas por una termoclina abrupta. La \textbf{densidad depende únicamente de la temperatura} mediante una ecuación de estado lineal (\texttt{eosType='LINEAR'}):
+
+\[
+  \rho = \rho_0 \bigl(1 - \alpha\,(T - T_\text{ref})\bigr)
+\]
+
+La salinidad se fija a cero en todo el dominio (\texttt{sRef=0}, \texttt{sBeta=0}), eliminando cualquier efecto halino. Este es el caso más simple que permite la propagación de ondas internas a lo largo de la interfaz de densidad y la comparación directa con la teoría de dos capas.
+
+\section{Parámetros Específicos}
+
+\begin{table}[H]
+\centering
+\caption{Parámetros específicos del experimento de dos capas.}
+\label{tab:2layer_params}
+\begin{tabular}{lll}
+\toprule
+\textbf{Parámetro} & \textbf{Valor} & \textbf{Descripción} \\
+\midrule
+\texttt{eosType} & \texttt{'LINEAR'} & Ecuación de estado lineal \\
+\texttt{tRef} & \SI{11.4}{\celsius} & Temperatura de referencia uniforme \\
+$\alpha$ (tAlpha) & \SI{2e-4}{K^{-1}} & Expansión térmica \\
+\texttt{sRef} & \SI{0.0}{PSU} & Salinidad de referencia nula \\
+$\beta$ (sBeta) & 0 & Efecto halino desactivado ($\rho$ función solo de $T$) \\
+\texttt{saltStepping} & \texttt{.FALSE.} & Sin evolución temporal de salinidad \\
+Archivo T inicial & \texttt{T\_2layer\_50z\_560x352.bin} & Perfil escalonado de dos capas \\
+Archivo S inicial & \texttt{S\_dummy\_50z\_560x352.bin} & Salinidad nula (archivo ficticio) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Perfil de Dos Capas}
+
+La gravedad reducida entre las dos capas es:
+\[
+  g' = g\,\frac{\rho_2 - \rho_1}{\rho_0}
+\]
+
+La velocidad de fase teórica del modo baroClínico de primer orden es:
+\[
+  c_1 = \sqrt{g'\,\frac{H_1 H_2}{H_1 + H_2}}
+\]
+donde $H_1$ y $H_2$ son los espesores de la capa superior e inferior respectivamente (Cushman-Roisin, 2005).
+
+\section{Archivos de Entrada y Notebooks (\texttt{input/})}
+
+El directorio \texttt{input/} contiene los scripts Jupyter Notebook (\texttt{.ipynb}) y los archivos binarios \texttt{.bin} necesarios para preparar todas las condiciones iniciales y de forzamiento. Los notebooks principales son:
+
+\begin{table}[H]
+\centering
+\caption{Notebooks en \texttt{BayIW\_Rectan\_2layer/input/} para generación de archivos de entrada.}
+\label{tab:ipynb_2layer}
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+\textbf{Notebook} & \textbf{Función} \\
+\midrule
+\texttt{bahia\_rectan\_impar\_func.ipynb} & Genera la batimetría de la bahía rectangular con rejilla expandida \\
+\texttt{make\_binary\_bahia\_01\_expand.ipynb} & Convierte la batimetría (con bahía) a formato binario MITgcm \\
+\texttt{make\_binary\_nobahia\_01\_expand.ipynb} & Convierte la batimetría (sin bahía) a formato binario MITgcm \\
+\texttt{make\_T\_S\_bin\_2Layer.ipynb} & Genera el perfil escalonado de temperatura de dos capas \\
+\texttt{make\_wind\_forcing.ipynb} & Genera el forzamiento de viento como pulso gaussiano \\
+\texttt{make\_wind\_forcing\_exp.ipynb} & Variante del forzamiento de viento con rejilla expandida \\
+\texttt{check\_output\_expand.ipynb} & Post-procesamiento básico y visualización de la salida del modelo \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{notabox}
+Los archivos \texttt{.bin} listos para usar ya están incluidos en el repositorio. Los notebooks son necesarios únicamente si se quiere regenerar los archivos de entrada con parámetros distintos (e.g., diferente perfil de temperatura, diferente forma del viento, o diferente geometría de la bahía).
+\end{notabox}
+
+\section{Diferencias con el Caso Realista}
+
+\begin{table}[H]
+\centering
+\caption{Comparación entre el experimento realista y el de dos capas.}
+\label{tab:comp_real_2layer}
+\begin{tabularx}{\textwidth}{lXX}
+\toprule
+\textbf{Parámetro} & \textbf{Realista} & \textbf{Dos capas} \\
+\midrule
+Perfil de temperatura & Climatología de febrero & Escalón idealizado \\
+Salinidad & Climatología (33.6--34.7 PSU) & Cero \\
+$\beta$ & \SI{7.4e-4}{PSU^{-1}} & 0 \\
+\texttt{saltStepping} & Activado & Desactivado \\
+Datos comprometidos en repo & Etapa 1 & Etapa 2 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figs/doc_hov_2layer.png}
+\caption{Diagramas de Hovmöller de las diferencias $U$, $V$, $W$ y $\Theta$ (bahía $-$ control) para el experimento de dos capas en las estaciones A, B, C y Omega.}
+\label{fig:hov_2layer}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figs/doc_zoom_temp_2layer.png}
+\caption{Anomalía de temperatura $\Delta\Theta$ a $z = 110$ m para el experimento de dos capas. La termoclina abrupta concentra la señal de ondas internas en torno a la interfaz de densidad.}
+\label{fig:zoom_temp_2layer}
+\end{figure}
+
+% ============================================================
+\chapter{Experimento 3: Estratificación Lineal (BayIW\_Rectan\_linear)}
+\label{ch:lineal}
+% ============================================================
+
+\section{Descripción}
+
+El experimento de estratificación lineal utiliza un perfil de temperatura que varía linealmente con la profundidad, produciendo una frecuencia de flotabilidad $N^2$ constante a lo largo de toda la columna de agua. Al igual que en el caso de dos capas, la \textbf{densidad depende únicamente de la temperatura} mediante la ecuación de estado lineal (\texttt{eosType='LINEAR'}, \texttt{sBeta=0}):
+
+\[
+  \rho = \rho_0 \bigl(1 - \alpha\,(T - T_\text{ref})\bigr)
+\]
+
+La salinidad se fija a cero (\texttt{sRef=0}). Esta es la idealización clásica de la teoría analítica de ondas internas y permite la validación directa del modelo contra soluciones teóricas conocidas, ya que bajo $N^2$ uniforme los modos normales verticales tienen formas sinusoidales exactas.
+
+\section{Frecuencia de Flotabilidad}
+
+Para un perfil lineal de densidad:
+\[
+  \rho(z) = \rho_0\left(1 + \frac{z}{H}\,\Delta\rho/\rho_0\right)
+\]
+
+La frecuencia de flotabilidad es constante:
+\[
+  N^2 = -\frac{g}{\rho_0}\frac{\partial\rho}{\partial z} = \text{const}
+\]
+
+Las velocidades de fase de los modos normales verticales son:
+\[
+  c_n = \frac{N H}{n\pi}, \quad n = 1, 2, 3, \ldots
+\]
+
+\section{Parámetros Específicos}
+
+\begin{table}[H]
+\centering
+\caption{Parámetros específicos del experimento de estratificación lineal.}
+\label{tab:lineal_params}
+\begin{tabularx}{\textwidth}{l l X}
+\toprule
+\textbf{Parámetro} & \textbf{Valor} & \textbf{Descripción} \\
+\midrule
+\texttt{eosType} & \texttt{'LINEAR'} & Ecuación de estado lineal \\
+\texttt{tRef} & \SI{33.6}{\celsius} & Temperatura de referencia uniforme \\
+$\alpha$ (tAlpha) & \SI{2e-4}{K^{-1}} & Expansión térmica \\
+\texttt{sRef} & \SI{0.0}{PSU} & Salinidad de referencia nula \\
+$\beta$ (sBeta) & 0 & Efecto halino desactivado ($\rho = f(T)$) \\
+\texttt{saltStepping} & \texttt{.FALSE.} & Sin evolución temporal de salinidad \\
+Archivo T inicial & \texttt{linear\_temp\_50zlev\_560x352.bin} & Perfil lineal de temperatura \\
+Archivo S inicial & \texttt{linear\_salt\_50zlev\_560x352.bin} & Perfil de salinidad nula \\
+$N^2$ & $\approx 1.02 \times 10^{-4}$~s$^{-2}$ & Constante en toda la columna \\
+Repo (etapa activa) & Etapa 2 & Configurado para reinicio \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Archivos de Entrada y Notebooks (\texttt{input/})}
+
+El directorio \texttt{input/} contiene los notebooks Jupyter y archivos binarios para preparar todas las condiciones iniciales y de forzamiento del experimento lineal:
+
+\begin{table}[H]
+\centering
+\caption{Notebooks en \texttt{BayIW\_Rectan\_linear/input/} para generación de archivos de entrada.}
+\label{tab:ipynb_linear}
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+\textbf{Notebook} & \textbf{Función} \\
+\midrule
+\texttt{bahia\_rectan\_impar\_func.ipynb} & Genera la batimetría de la bahía rectangular con rejilla expandida \\
+\texttt{make\_binary\_bahia\_01\_expand.ipynb} & Convierte la batimetría (con bahía) a formato binario MITgcm \\
+\texttt{make\_T\_S\_binary\_files\_linear.ipynb} & Genera el perfil de temperatura linealmente variable y la salinidad nula \\
+\texttt{make\_T\_S\_bin\_2LayerTempfunc.ipynb} & Variante de perfil de temperatura con función paramétrica \\
+\texttt{make\_wind\_forcing.ipynb} & Genera el forzamiento de viento como pulso gaussiano \\
+\texttt{make\_wind\_forcing\_exp.ipynb} & Variante del forzamiento de viento con rejilla expandida \\
+\texttt{check\_output\_expand.ipynb} & Post-procesamiento básico y visualización de la salida del modelo \\
+\texttt{check\_output\_scenarios\_func.ipynb} & Comparación entre los tres escenarios de estratificación \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{notabox}
+Los archivos \texttt{.bin} listos para usar ya están incluidos en el repositorio. Los notebooks son necesarios únicamente si se quiere regenerar los archivos con parámetros distintos (distinto gradiente de temperatura, diferente geometría de la bahía, etc.).
+\end{notabox}
+
+\section{Herramientas Adicionales del Directorio}
+
+El directorio \texttt{BayIW\_Rectan\_linear/} incluye scripts de utilidad adicionales que no se encuentran en los otros experimentos:
+
+\begin{table}[H]
+\centering
+\caption{Scripts adicionales en BayIW\_Rectan\_linear.}
+\label{tab:scripts_linear}
+\begin{tabular}{lp{9cm}}
+\toprule
+\textbf{Archivo} & \textbf{Función} \\
+\midrule
+\texttt{Merge\_MPI\_STDOUT.sh} & Combina los archivos \texttt{STDOUT.000X} de todos los rangos MPI en un único archivo de salida estándar \\
+\texttt{compress\_nc.sh} & Comprime los archivos NetCDF de salida para reducir el uso de disco \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figs/doc_hov_linear.png}
+\caption{Diagramas de Hovmöller de las diferencias $U$, $V$, $W$ y $\Theta$ para el experimento de estratificación lineal ($N^2$ uniforme) en las estaciones A, B, C y Omega.}
+\label{fig:hov_linear}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figs/doc_zoom_temp_linear.png}
+\caption{Anomalía de temperatura $\Delta\Theta$ a $z = 110$ m para el experimento lineal. El perfil $N^2$ uniforme produce frentes de onda de mayor extensión espacial comparado con los otros escenarios.}
+\label{fig:zoom_temp_linear}
+\end{figure}
+
+% ============================================================
+\chapter{Estrategia de Simulación en Dos Etapas}
+\label{ch:dos_etapas}
+% ============================================================
+
+\section{Motivación}
+
+Cada simulación se ejecuta en dos etapas consecutivas para separar claramente la fase de forzamiento de la fase de propagación libre:
+
+\begin{table}[H]
+\centering
+\caption{Estrategia de simulación en dos etapas.}
+\label{tab:etapas}
+\begin{tabular}{lllll}
+\toprule
+\textbf{Etapa} & \textbf{startTime (s)} & \textbf{endTime (s)} & \textbf{Viento} & \textbf{Objetivo} \\
+\midrule
+1 — Forzada & 0 & 216\,000 ($\approx$2.5 días) & Activo & Generación de ondas \\
+2 — Libre & 216\,000 & 432\,000 ($\approx$5 días) & Inactivo & Propagación y decaimiento \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Configuración del Archivo \texttt{data} por Etapa}
+
+\subsection{Etapa 1 — Bloque \texttt{\&PARM03} (forzamiento activo)}
+
+\begin{lstlisting}[style=namelist, caption={Configuración de PARM03 para la Etapa 1 (caso lineal y dos capas)}]
+ &PARM03
+  nIter0       = 0,
+  startTime    = 0.,
+  endTime      = 216000.,
+  deltaT       = 30.,
+  pChkptFreq   = 216000.,    ! checkpoint al final de la etapa
+  chkptFreq    = 0.,
+  periodicExternalForcing  = .TRUE.,
+  externForcingPeriod      = 1200.,
+  externForcingCycle       = 216000.,
+ /
+\end{lstlisting}
+
+\begin{lstlisting}[style=namelist, caption={Activación del forzamiento de viento en PARM05 (Etapa 1)}]
+ &PARM05
+  bathyFile        = 'bathy_bay_560x352.bin',
+  hydrogThetaFile  = 'linear_temp_50zlev_560x352.bin',
+  meridWindFile    = 'tau_y_periodic_560x352.bin',
+ /
+\end{lstlisting}
+
+\subsection{Etapa 2 — Bloque \texttt{\&PARM03} (propagación libre)}
+
+\begin{lstlisting}[style=namelist, caption={Configuración de PARM03 para la Etapa 2}]
+ &PARM03
+  nIter0       = 7200,        ! = 216000/30 iteraciones
+  startTime    = 216000.,
+  endTime      = 432000.,
+  deltaT       = 30.,
+  pickupSuff   = 'ckptA',     ! reinicio desde checkpoint de la Etapa 1
+  pChkptFreq   = 0.,
+  chkptFreq    = 0.,
+  ! NO periodicExternalForcing en esta etapa
+ /
+\end{lstlisting}
+
+\begin{lstlisting}[style=namelist, caption={Desactivación del forzamiento en PARM05 (Etapa 2)}]
+ &PARM05
+  bathyFile    = 'bathy_bay_560x352.bin',
+  ! hydrogThetaFile descomentado SOLO si es Etapa 1
+  ! meridWindFile   descomentado SOLO si es Etapa 1
+ /
+\end{lstlisting}
+
+\begin{notabox}
+Los archivos \texttt{data} comprometidos en el repositorio corresponden a \textbf{Etapa 1} para el caso realista (BayIW\_Rectan), y a \textbf{Etapa 2} para los casos lineal y de dos capas. Antes de ejecutar, verificar qué etapa se requiere y editar el archivo \texttt{data} según las instrucciones anteriores.
+\end{notabox}
+
+% ============================================================
+\chapter{Compilación del Modelo}
+\label{ch:compilacion}
+% ============================================================
+
+\section{Proceso General de Compilación}
+
+MITgcm utiliza el script \texttt{genmake2} (escrito en Perl) para generar automáticamente el \texttt{Makefile} a partir del archivo de opciones del compilador y la lista de paquetes. El proceso completo es:
+
+\begin{lstlisting}[style=bash, caption={Compilación manual paso a paso}]
+# 1. Acceder al directorio build del experimento
+cd /ruta/al/MITgcm/verification/BayIW_Rectan/build/
+
+# 2. Generar el Makefile (sin MPI)
+../../../tools/genmake2 \
+    -mods ../code/ \
+    -optfile ../../../tools/build_options/darwin_arm64_gfortran
+
+# 2b. Generar el Makefile (con MPI)
+../../../tools/genmake2 \
+    -mods ../code/ \
+    -optfile ../../../tools/build_options/darwin_arm64_gfortran \
+    -mpi
+
+# 3. Generar dependencias
+make depend
+
+# 4. Compilar (puede tomar varios minutos)
+make
+
+# El ejecutable resultante es: build/mitgcmuv
+\end{lstlisting}
+
+\begin{advertenciabox}
+El paso \texttt{make depend} es obligatorio y debe ejecutarse siempre que se cambie cualquier archivo en \texttt{code/}. Omitirlo puede resultar en compilaciones incompletas o inconsistentes.
+\end{advertenciabox}
+
+\subsection{Opciones de Compilación (darwin\_arm64\_gfortran)}
+
+El archivo \texttt{tools/build\_options/darwin\_arm64\_gfortran} define:
+
+\begin{lstlisting}[style=bash, caption={Fragmento representativo de las opciones de compilación para macOS ARM64}]
+# Compilador Fortran
+FC=gfortran
+
+# Banderas de optimización
+FFLAGS="-O3 -ftree-vectorize -funroll-loops -ffast-math"
+
+# Compatibilidad con versiones >= 10 de gfortran
+if [ $(gfortran -dumpversion | cut -d. -f1) -ge 10 ]; then
+    FFLAGS="$FFLAGS -fallow-argument-mismatch"
+fi
+
+# Endianness: big-endian para lectura de binarios MITgcm
+FFLAGS="$FFLAGS -fconvert=big-endian"
+
+# NetCDF
+NETCDF_HOME=/opt/homebrew
+NETCDF_FLIBS="-L${NETCDF_HOME}/lib -lnetcdff -lnetcdf"
+NETCDF_INCDIR="${NETCDF_HOME}/include"
+
+# MPI (se activa con -mpi en genmake2)
+MPI_HOME=/opt/homebrew
+FC_MPI=mpif90
+CC_MPI=mpicc
+\end{lstlisting}
+
+\section{Script Automatizado: compile\_and\_run\_expand.sh}
+
+El script interactivo automatiza todo el proceso de compilación y ejecución. Solicita las siguientes opciones al usuario:
+
+\begin{lstlisting}[style=bash, caption={Uso del script compile\_and\_run\_expand.sh}]
+# Desde el directorio del experimento
+cd /ruta/al/MITgcm/verification/BayIW_Rectan/
+bash compile_and_run_expand.sh
+
+# El script preguntará:
+# 1. ¿Limpiar la carpeta build? [y/n]
+# 2. ¿Compilar con MPI? [y/n]
+# 3. ¿Limpiar directorios run_expand y run_expand_nobay? [y/n]
+# 4. ¿Ejecutar con MPI? [y/n]
+#    Si sí: ¿Cuántos núcleos? (ejemplo: 4)
+\end{lstlisting}
+
+El script ejecuta las simulaciones de \texttt{run\_expand} y \texttt{run\_expand\_nobay} \textbf{secuencialmente}: primero espera a que termine la simulación con bahía, y luego ejecuta la simulación sin bahía.
+
+\section{Compilación Limpia (Recomendada)}
+
+Para una compilación desde cero (elimina todos los objetos previos):
+
+\begin{lstlisting}[style=bash, caption={Compilación completamente limpia}]
+cd build/
+make clean
+rm -rf *
+
+# Luego volver a ejecutar genmake2 + make depend + make
+\end{lstlisting}
+
+\begin{advertenciabox}
+Al cambiar de una compilación sin MPI a una con MPI (o viceversa), es \textbf{obligatorio} realizar una compilación limpia completa, ya que los archivos de cabecera y las definiciones de macros son incompatibles entre ambos modos.
+\end{advertenciabox}
+
+% ============================================================
+\chapter{Ejecución del Modelo}
+\label{ch:ejecucion}
+% ============================================================
+
+\section{Ejecución Serial (sin MPI)}
+
+\begin{lstlisting}[style=bash, caption={Ejecución serial de una simulación}]
+# Acceder al directorio de ejecución
+cd /ruta/al/MITgcm/verification/BayIW_Rectan/run_expand/
+
+# Copiar el ejecutable compilado
+cp ../build/mitgcmuv .
+
+# Aumentar el límite de archivos abiertos (necesario para MNC)
+ulimit -n 6000
+
+# Ejecutar y guardar la salida estándar
+./mitgcmuv > output.txt
+
+# Monitorear el progreso en tiempo real
+tail -f output.txt
+\end{lstlisting}
+
+\section{Ejecución Paralela con MPI}
+\label{sec:mpi}
+
+Para compilación con MPI, la ejecución requiere que el número de procesos coincida exactamente con $\texttt{nPx} \times \texttt{nPy}$ definido en \texttt{SIZE.h}. Para este experimento: $2 \times 2 = 4$ procesos.
+
+\begin{lstlisting}[style=bash, caption={Ejecución paralela con MPI (4 procesos)}]
+cd /ruta/al/MITgcm/verification/BayIW_Rectan/run_expand/
+cp ../build/mitgcmuv .
+ulimit -n 6000
+
+# Ejecución con 4 procesos MPI
+mpirun -np 4 ./mitgcmuv > output.txt
+
+# Alternativa con OpenMPI explícito
+mpirun --oversubscribe -np 4 ./mitgcmuv > output.txt
+
+# Monitorear el progreso
+tail -f output.txt
+\end{lstlisting}
+
+\begin{advertenciabox}
+Si MITgcm fue compilado \textbf{sin} \texttt{-mpi}, el ejecutable \textbf{no debe} ejecutarse con \texttt{mpirun}. De igual forma, si fue compilado \textbf{con} \texttt{-mpi}, debe ejecutarse con \texttt{mpirun -np 4}. Una discrepancia causará errores en tiempo de ejecución.
+\end{advertenciabox}
+
+\section{Estructura de Salida MNC}
+
+Con MPI, MITgcm crea un directorio \texttt{mnc\_000X/} por cada rango MPI (proceso), donde $X$ es el índice del rango (0, 1, 2, 3). Cada directorio contiene los archivos NetCDF del subdominio correspondiente:
+
+\begin{Verbatim}[fontsize=\small, frame=single]
+run_expand/
++-- mnc_0000/
+|   +-- diag_rho.0000000000.t001.nc
+|   +-- diag_rho.0000000900.t001.nc
+|   +-- ...
++-- mnc_0001/
+|   +-- diag_rho.0000000000.t001.nc
+|   +-- ...
++-- mnc_0002/
+|   +-- ...
++-- mnc_0003/
+    +-- ...
+\end{Verbatim}
+
+Los archivos se leen directamente con \texttt{MITgcmutils} en Python, que maneja la reconstrucción del dominio global automáticamente.
+
+\section{Ejecución Solo (Sin Recompilación)}
+
+Para ejecutar ambas simulaciones sin recompilar el modelo:
+
+\begin{lstlisting}[style=bash, caption={Script run\_expands.sh — solo ejecución}]
+bash run_expands.sh
+
+# El script preguntará:
+# 1. ¿Limpiar directorios run? [y/n]
+# 2. ¿Ejecutar con MPI? [y/n]
+#    Si sí: número de núcleos
+\end{lstlisting}
+
+\section{Monitoreo y Verificación}
+
+Durante la ejecución, el archivo \texttt{output.txt} contiene el progreso de la simulación. Las líneas clave son:
+
+\begin{lstlisting}[style=bash, caption={Monitoreo de la ejecución}]
+# Ver las últimas líneas de la salida
+tail -50 output.txt
+
+# Buscar el número de iteración actual
+grep "MAIN LOOP" output.txt | tail -5
+
+# Verificar que no haya divergencias (CFL > 1)
+grep -i "cfl\|instab\|nan" output.txt
+
+# Verificar checkpoints creados
+ls -lh pickup*.data pickup*.meta 2>/dev/null
+\end{lstlisting}
+
+Una ejecución exitosa termina con:
+\begin{Verbatim}[fontsize=\small, frame=single]
+PROGRAM MAIN: Execution ended Normally
+\end{Verbatim}
+
+\section{Gestión del Límite de Archivos Abiertos}
+
+Con MNC y MPI, el modelo abre muchos archivos NetCDF simultáneamente. Es necesario aumentar el límite del sistema operativo:
+
+\begin{lstlisting}[style=bash, caption={Configuración del límite de archivos abiertos}]
+# Verificar el límite actual
+ulimit -n
+
+# Aumentar para la sesión actual
+ulimit -n 6000
+
+# Para hacerlo permanente en macOS (agregar a ~/.zshrc o ~/.bashrc):
+echo "ulimit -n 6000" >> ~/.zshrc
+\end{lstlisting}
+
+% ============================================================
+\chapter{Generación de Archivos de Entrada}
+\label{ch:input}
+% ============================================================
+
+\section{Formato de Archivos Binarios MITgcm}
+
+Los archivos de entrada (batimetría, perfiles T/S, forzamiento de viento) son binarios de punto flotante de \textbf{64 bits en formato big-endian}, con orden de memoria en Fortran (columnas primero). En Python se leen como:
+
+\begin{lstlisting}[style=python, caption={Lectura de archivos binarios MITgcm en Python}]
+import numpy as np
+
+def leer_binario_mitgcm(ruta, forma, dtype='>f8'):
+    """
+    Lee un archivo binario de MITgcm.
+
+    Parámetros
+    ----------
+    ruta : str
+        Ruta al archivo .bin
+    forma : tuple
+        Dimensiones esperadas, ej: (50, 352, 560) para T/S 3D
+        o (352, 560) para batimetría 2D
+    dtype : str
+        Tipo de dato numpy: '>f8' = float64 big-endian (predeterminado)
+
+    Retorna
+    -------
+    numpy.ndarray con la forma especificada
+    """
+    datos = np.fromfile(ruta, dtype=dtype)
+    return datos.reshape(forma, order='F')  # Fortran order
+
+# Ejemplos de uso
+bati = leer_binario_mitgcm('bathy_bay_560x352.bin', (352, 560))
+temp = leer_binario_mitgcm('feb_temp_50zlev_560x352.bin', (50, 352, 560))
+\end{lstlisting}
+
+\section{Cuadernos Jupyter para Generación de Entradas}
+
+El directorio \texttt{input/} de cada experimento contiene cuadernos Jupyter para generar cada archivo de entrada:
+
+\begin{table}[H]
+\centering
+\caption{Cuadernos Jupyter para la generación de archivos de entrada.}
+\label{tab:notebooks}
+\begin{tabularx}{\textwidth}{lXl}
+\toprule
+\textbf{Cuaderno} & \textbf{Propósito} & \textbf{Experimento} \\
+\midrule
+\texttt{bahia\_01\_expand*.ipynb} & Generación de la batimetría con bahía rectangular & Todos \\
+\texttt{make\_binary\_*.ipynb} & Conversión de batimetría a formato binario MITgcm & Todos \\
+\texttt{make\_T\_S\_binary\_files*.ipynb} & Generación de perfiles T/S iniciales (realista) & Realista \\
+\texttt{make\_T\_S\_bin\_2Layer.ipynb} & Generación del perfil de dos capas & Dos capas \\
+\texttt{make\_T\_S\_binary\_files\_linear.ipynb} & Generación del perfil lineal de densidad & Lineal \\
+\texttt{make\_wind\_forcing*.ipynb} & Generación del forzamiento de viento periódico & Todos \\
+\texttt{check\_output*.ipynb} & Post-procesamiento y visualización de salidas & Todos \\
+\texttt{compute\_wind\_energy.ipynb} & Cálculo de la energía de entrada del viento & Todos \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ============================================================
+\chapter{Post-Procesamiento: Suite Output\_IWBay}
+\label{ch:postprocesamiento}
+% ============================================================
+
+\section{Estructura del Directorio de Análisis}
+
+\begin{Verbatim}[fontsize=\small, frame=single]
+verification/Output_IWBay/
++-- MIT_DatProcesW.py        # Módulo principal de utilidades
++-- baro_tools.py            # Descomposición barotropica/baroclínica
++-- MIT_2DProcessing.py      # Procesamiento de campos 2D y series de tiempo
++-- MIT_TempAnomaly.py       # Análisis de anomalías de temperatura
++-- MITgcm_Hovmuller.py      # Diagramas de Hovmöller
++-- modos_verticales_IW.py   # Cálculo de modos verticales
++-- compute_wind_energy.py   # Energía del forzamiento de viento
++-- PostProcesamientoIW.py   # Flujo de trabajo completo (cuaderno-script)
++-- export_pdf_escenario.py  # Exportación de figuras en PDF
++-- plotStats.py             # Estadísticas de monitoreo
++-- make_global_and_deflate.py  # Ensamblaje y compresión de NetCDF
++-- Transectos.ipynb         # Cuaderno principal de análisis
++-- Espectros.ipynb          # Análisis espectral
++-- Energy_calcs.ipynb       # Cálculo de energía cinética
++-- modos_verticales_IW.ipynb # Modos verticales interactivo
++-- npz_out/                 # Series temporales y espectros por estación
++-- npz_baro_full/           # Descomposición barotropica completa por estación
++-- npz_baroclinico/         # Componentes baroclínicos
++-- modes_npz/               # Modos verticales calculados
++-- figs/                    # Figuras generadas
++-- Imagenes_Tesis/          # Figuras generadas del análisis
+\end{Verbatim}
+
+\section{Ejemplo de Salidas del Análisis}
+
+La Figura~\ref{fig:hov_W} muestra los diagramas de Hovmöller de la velocidad vertical diferencial $W_\text{bay} - W_\text{nobay}$ en la estación A para los tres escenarios. La discontinuidad en $t \approx 60\,\text{h}$ corresponde al fin de la etapa de forzamiento. La amplitud y estructura vertical de las ondas internas varía notablemente según el perfil de estratificación.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figs/doc_W_hovmoller.png}
+\caption{Diagramas de Hovmöller de $W_\text{bay} - W_\text{nobay}$ en la estación A ($i=230$, $j=315$) para los tres escenarios de estratificación. La línea punteada vertical indica el fin de la etapa 1 (forzamiento). La línea punteada horizontal marca el fondo de la bahía (164 m).}
+\label{fig:hov_W}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{figs/doc_hovmoller_A.png}
+\caption{Diagrama de Hovmöller de la diferencia $W_\text{bay} - W_\text{nobay}$ generado por \texttt{MITgcm\_Hovmuller.py} para el escenario realista en la estación A. Las líneas punteadas horizontales indican profundidades de referencia (100 m y 400 m).}
+\label{fig:hov_A}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{figs/doc_espectro_W.png}
+\caption{Densidad espectral de potencia (PSD) de $\Delta W$ a $z = 110$ m en todas las estaciones para los tres escenarios de estratificación. La línea punteada vertical indica la frecuencia del seiche teórico (\SI{0.30}{cph}). Los distintos estilos de línea distinguen los escenarios; los colores, las estaciones.}
+\label{fig:espectro_W}
+\end{figure}
+
+\section{Módulo Principal: MIT\_DatProcesW.py}
+
+Este módulo contiene las utilidades centrales para cargar datos MNC de MITgcm, extraer transectos, y preparar datos para el análisis.
+
+\subsection{Funciones de Gestión de Rutas}
+
+\begin{lstlisting}[style=python, caption={Función get\_iwbay\_paths() — gestión de rutas de los experimentos}]
+from MIT_DatProcesW import get_iwbay_paths
+
+rutas = get_iwbay_paths()
+# Retorna un diccionario con:
+# rutas['base_linear']  -> ruta base del experimento lineal
+# rutas['base_karina']  -> ruta base del experimento realista
+# rutas['scenarios']    -> dict con 'realistic', 'linear', '2layer'
+# rutas['bay_dir']      -> subdirectorio del caso con bahía
+# rutas['nobay_dir']    -> subdirectorio del caso sin bahía
+\end{lstlisting}
+
+\subsection{Función de Carga de Datos Multi-Etapa}
+
+\begin{lstlisting}[style=python, caption={Carga de datos en múltiples etapas}]
+from MIT_DatProcesW import cargar_datos_mitgcm_etapas
+
+# Patrones de búsqueda para las salidas MNC
+stage_patterns = ['mnc_000*/diag_rho.*.nc',   # Etapa 1
+                  'mnc_000*/diag_rho_s2.*.nc'] # Etapa 2
+
+datos = cargar_datos_mitgcm_etapas(
+    outdir_bay    = '/ruta/run_expand/',
+    outdir_nobay  = '/ruta/run_expand_nobay/',
+    stage_patterns = stage_patterns,
+    grid_pattern   = 'mnc_000*/grid.t*.nc'
+)
+# Retorna:
+# datos['nc_bay_list']   -> lista de objetos MNC (Etapa 1, Etapa 2)
+# datos['nc_nobay_list'] -> ídem para el caso sin bahía
+# datos['gr_bay']        -> objeto malla
+# datos['time']          -> array de tiempo concatenado (segundos)
+\end{lstlisting}
+
+\subsection{Namedtuple Station}
+
+Las estaciones de observación virtuales se definen como:
+
+\begin{lstlisting}[style=python, caption={Definición de estaciones de observación}]
+from collections import namedtuple
+Station = namedtuple('Station', ['i', 'j', 'label', 'color'])
+
+# Ejemplo de uso
+estaciones = [
+    Station(i=280, j=315, label='Seiche',  color='black'),
+    Station(i=280, j=260, label='A',       color='blue'),
+    Station(i=280, j=205, label='B',       color='green'),
+    Station(i=280, j=150, label='C',       color='red'),
+    Station(i=280, j=95,  label='Gamma',   color='purple'),
+    Station(i=280, j=40,  label='Omega',   color='orange'),
+]
+\end{lstlisting}
+
+\section{Módulo de Descomposición Barotropica: baro\_tools.py}
+
+Este módulo implementa la descomposición de la velocidad en sus componentes barotropica (promedio vertical) y baroclínica (anomalía respecto al promedio).
+
+\subsection{Concepto Matemático}
+
+Para una variable $A(t, z)$ en una columna de agua:
+
+\begin{align}
+  \bar{A}(t) &= \frac{\int_{-H}^{0} A(t,z)\,dz}{\int_{-H}^{0} dz}
+              = \frac{\sum_k A(t,k)\,\Delta z_k \cdot h_k}{\sum_k \Delta z_k \cdot h_k}
+  \quad \text{(barotropico)}\\[6pt]
+  A'(t,z) &= A(t,z) - \bar{A}(t)
+  \quad \text{(baroclínico)}
+\end{align}
+
+donde $h_k$ es el factor de celda húmeda (\texttt{hFac}) que vale 0 en celdas secas y 1 en celdas completamente sumergidas.
+
+\subsection{Función Principal}
+
+\begin{lstlisting}[style=python, caption={Guardar descomposición barotropica por estación}]
+from baro_tools import guardar_baro_fullcol_por_estacion
+
+guardar_baro_fullcol_por_estacion(
+    scenario_label = 'linear',
+    outdir_bay     = '/ruta/run_expand/',
+    outdir_nobay   = '/ruta/run_expand_nobay/',
+    varname        = 'W',           # 'U', 'V', o 'W'
+    stations       = estaciones,
+    stage_patterns = stage_patterns,
+    save_dir       = './npz_baro_full/'
+)
+# Genera un archivo NPZ por estación con:
+# 'time'        -> array de tiempo (s)
+# 'RC'          -> coordenadas verticales (m, negativo)
+# 'baro'        -> componente barotropica (nt,)
+# 'baro_diff'   -> barotropico (bay - nobay)
+# 'baroclinic'  -> anomalia baroclínica (nt, nz)
+\end{lstlisting}
+
+\section{Módulo de Procesamiento 2D: MIT\_2DProcessing.py}
+
+Este módulo procesa campos 2D (elevación de superficie libre $\eta$) y campos 3D a profundidades fijas, generando animaciones y series temporales.
+
+\subsection{Extracción de Series Temporales y Espectros}
+
+\begin{lstlisting}[style=python, caption={Guardar series temporales y espectros de potencia}]
+from MIT_2DProcessing import guardar_series_y_espectros_escenario
+
+guardar_series_y_espectros_escenario(
+    scenario_label = 'realistic',
+    outdir_bay     = '/ruta/run_expand/',
+    outdir_nobay   = '/ruta/run_expand_nobay/',
+    stage_patterns = stage_patterns,
+    tmin_horas     = 0.0,
+    save_dir       = './npz_out/'
+)
+# Genera:
+# npz_out/realistic_series.npz
+#   -> 'time', 'eta_diff' (bay-nobay), metadatos de estaciones
+# npz_out/realistic_espectros.npz
+#   -> 'freqs', 'psd' (densidad espectral de potencia por estación)
+\end{lstlisting}
+
+\subsection{Generación de Animaciones}
+
+\begin{lstlisting}[style=python, caption={Guardar un cubo de datos 2D y generar animación}]
+from MIT_2DProcessing import guardar_zoom_2d_npz, animar_zoom_desde_npz
+
+# Paso 1: Extraer y guardar el cubo de datos
+guardar_zoom_2d_npz(
+    scenario_label = 'linear',
+    outdir_bay     = '/ruta/run_expand/',
+    outdir_nobay   = '/ruta/run_expand_nobay/',
+    varname        = 'W',          # variable a extraer
+    depth_m        = 110.,         # profundidad objetivo (m)
+    X_sym          = 150,          # ± puntos de malla en X
+    Y_cut          = 420,          # últimos N puntos en Y
+    stage_patterns = stage_patterns,
+    save_dir       = './npz_out/'
+)
+# Genera: npz_out/linear_W_zoom_z110m.npz
+
+# Paso 2: Generar la animación MP4
+animar_zoom_desde_npz(
+    npz_path  = './npz_out/linear_W_zoom_z110m.npz',
+    outname   = 'linear_W110m_zoom.mp4',
+    vmin      = -0.002,
+    vmax      =  0.002,
+    fps       = 3,
+    cmap      = 'RdBu_r'
+)
+\end{lstlisting}
+
+\section{Cálculo de Modos Verticales: modos\_verticales\_IW.py}
+
+Este módulo calcula los modos normales verticales de propagación de ondas internas, tanto con la aproximación analítica de dos capas como numéricamente para estratificación continua.
+
+\subsection{Métodos Disponibles}
+
+\begin{table}[H]
+\centering
+\caption{Métodos de cálculo de modos verticales.}
+\label{tab:modos}
+\begin{tabular}{lp{8cm}l}
+\toprule
+\textbf{Método} & \textbf{Descripción} & \textbf{Caso aplicable} \\
+\midrule
+Analítico 2 capas & Cushman-Roisin (2005): $c_1 = \sqrt{g' H_1 H_2 / (H_1+H_2)}$ & Dos capas \\
+Numérico (Sturm-Liouville) & Diferencias finitas sobre el problema de valor propio para $N^2(z)$ & Realista, lineal \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Resultados Cuantitativos de los Modos Verticales}
+
+La Tabla~\ref{tab:modos_resultados} resume las velocidades de fase y radios de deformación calculados para los tres escenarios, a partir de los archivos NPZ en \texttt{modes\_npz/}.
+
+\begin{table}[H]
+\centering
+\caption{Velocidades de fase y radios de deformación de los tres primeros modos internos por escenario. Fuente: \texttt{analysis\_IWBay\_W\_espectros.txt}.}
+\label{tab:modos_resultados}
+\begin{tabular}{llllll}
+\toprule
+\textbf{Escenario} & \textbf{Modo} & \textbf{$c_n$ (m/s)} & \textbf{$L_{d,n}$ (km)} & \textbf{$|z|_{\max\phi}$ (m)} & \textbf{Cruces por cero} \\
+\midrule
+\multirow{3}{*}{Lineal}
+  & 1 & 1.859 & 26.7 & 280 & ninguno \\
+  & 2 & 0.932 & 13.4 & 144 & $z \approx \SI{292}{m}$ \\
+  & 3 & 0.624 &  9.0 & 492 & $z \approx \SI{193}{m},\ \SI{372}{m}$ \\
+\midrule
+\multirow{3}{*}{Realista}
+  & 1 & 0.931 & 13.4 & 201 & ninguno \\
+  & 2 & 0.469 &  6.7 & 132 & $z \approx \SI{228}{m}$ \\
+  & 3 & 0.328 &  4.7 & 102 & $z \approx \SI{150}{m},\ \SI{316}{m}$ \\
+\midrule
+\multirow{1}{*}{Dos capas}
+  & 1 & 0.884 & 12.7 & — & interfaz ($z = H_1$) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Parámetros de estratificación del caso dos capas (analítico CR2005).}
+\label{tab:2layer_modos}
+\begin{tabular}{ll}
+\toprule
+\textbf{Parámetro} & \textbf{Valor} \\
+\midrule
+Profundidad total $H$ & \SI{577}{m} \\
+Espesor capa superior $H_1$ & \SI{117.5}{m} \\
+Espesor capa inferior $H_2$ & \SI{459.5}{m} \\
+Densidad superior $\rho_1$ & \SI{997.527}{kg.m^{-3}} \\
+Densidad inferior $\rho_2$ & \SI{998.377}{kg.m^{-3}} \\
+Gravedad reducida $g' = g(\rho_2-\rho_1)/\rho_0$ & \SI{8.356e-3}{m.s^{-2}} \\
+Velocidad de fase modo 1 & \SI{0.884}{m.s^{-1}} \\
+Radio de deformación $L_{d1} = c_1/f_0$ & \SI{12.7}{km} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Perfil de $N^2$ por escenario (obtenido en el punto de malla $x=30$, $y=30$, $t=0$).}
+\label{tab:N2}
+\begin{tabular}{lllll}
+\toprule
+\textbf{Escenario} & \textbf{$N^2_{\min}$ (s$^{-2}$)} & \textbf{$N^2_{\max}$ (s$^{-2}$)} & \textbf{$N^2_{\max}/N^2_{\min}$} & \textbf{Picnoclina} \\
+\midrule
+Lineal    & $1.02\times10^{-4}$ & $1.03\times10^{-4}$ & $\sim 1$ & Ausente ($N^2$ uniforme) \\
+Realista  & $3.71\times10^{-6}$ & $1.22\times10^{-4}$ & 33 & $z = \SI{121}{m}$, $N_{\max} = \SI{39.8}{cph}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Uso del Solver Numérico}
+
+\begin{lstlisting}[style=python, caption={Cálculo numérico de modos verticales}]
+from modos_verticales_IW import (load_rho_profile, N2_from_rho,
+                                  vertical_modes)
+
+# Cargar perfil de densidad en un punto
+depth, rho = load_rho_profile(
+    rho_path      = '/ruta/run_expand/mnc_0000/diag_rho.*.nc',
+    deep_point_xy = (30, 30),   # índices (i, j)
+    time_index    = 0
+)
+
+# Calcular N2(z)
+N2 = N2_from_rho(depth, rho, g=9.81, rho0=1025., N2_floor=1e-8)
+
+# Resolver el problema de Sturm-Liouville
+c_modes, phi_modes = vertical_modes(depth, N2, nmodes=5)
+# c_modes  -> velocidades de fase [m/s] para modos 1 al 5
+# phi_modes -> funciones modales phi(z), shape (nz, 5)
+
+print(f"Velocidad de fase modo 1: c_1 = {c_modes[0]:.3f} m/s")
+\end{lstlisting}
+
+\section{Cálculo de Energía del Viento: compute\_wind\_energy.py}
+
+Calcula la potencia de entrada del viento al océano mediante:
+\[
+  P(t) = \iint \left(\tau_x(x,y)\, u_s(x,y,t) + \tau_y(x,y)\, v_s(x,y,t)\right) dA
+\]
+
+\begin{lstlisting}[style=bash, caption={Uso de compute\_wind\_energy.py desde la línea de comandos}]
+python compute_wind_energy.py \
+    --tau    tau_y_periodic_560x352.bin \
+    --nx     560 --ny 352 --nt 7200 \
+    --dx     delX_560.bin \
+    --dy     delY_352.bin \
+    --bathy  bathy_bay_560x352.bin \
+    --uvel   UVEL_surf.bin \
+    --vvel   VVEL_surf.bin \
+    --nz     50 --k_surf 0 \
+    --dt     30 \
+    --dtype  '>f8' \
+    --order  'F' \
+    --save_csv energia_viento.csv
+\end{lstlisting}
+
+\section{Procesamiento Completo: Flujo de Trabajo}
+
+El flujo de trabajo completo de post-procesamiento se ilustra en el siguiente esquema:
+
+\begin{enumerate}
+  \item \textbf{Carga de datos}: \texttt{cargar\_datos\_mitgcm\_etapas()} lee los archivos MNC de ambas etapas para cada escenario.
+  \item \textbf{Series temporales}: \texttt{guardar\_series\_y\_espectros\_escenario()} extrae $\eta(t)$ en cada estación y calcula el espectro de potencia.
+  \item \textbf{Descomposición barotropica}: \texttt{guardar\_baro\_fullcol\_por\_estacion()} descompone $U, V, W$ en componentes barotropicas y baroclínicas.
+  \item \textbf{Campos 2D}: \texttt{guardar\_zoom\_2d\_npz()} extrae cubos de datos $(n_t, n_y, n_x)$ a profundidades fijas.
+  \item \textbf{Animaciones}: \texttt{animar\_zoom\_desde\_npz()} genera video MP4 a partir de los cubos NPZ.
+  \item \textbf{Modos verticales}: \texttt{vertical\_modes()} resuelve el problema de Sturm-Liouville para cada escenario.
+  \item \textbf{Figuras del análisis}: Los cuadernos \texttt{Transectos.ipynb} y \texttt{Espectros.ipynb} generan las figuras finales.
+\end{enumerate}
+
+% ============================================================
+\chapter{Flujos de Trabajo Completos}
+\label{ch:workflows}
+% ============================================================
+
+\section{Flujo Completo: Primera Simulación desde Cero}
+
+\begin{lstlisting}[style=bash, caption={Flujo completo para una primera simulación (caso realista, con bahía, Etapa 1)}]
+# 1. Verificar instalación de dependencias
+gfortran --version    # >= 9.0
+nf-config --version   # NetCDF Fortran
+mpirun --version      # Open MPI (solo si se usará MPI)
+python -c "import numpy, netCDF4, MITgcmutils; print('OK')"
+
+# 2. Acceder al experimento
+cd /Volumes/ESTEBAN_MIT/MITgcm/verification/BayIW_Rectan/
+
+# 3. Verificar que el archivo data.PARM03 corresponde a Etapa 1
+grep "startTime\|endTime\|nIter0" run_expand/data
+
+# 4. Compilar y ejecutar con el script interactivo
+bash compile_and_run_expand.sh
+# Responder:
+#   Limpiar build? -> y
+#   MPI?          -> y (si se desea paralelismo)
+#   Limpiar runs? -> y (primera vez)
+#   Ejecutar MPI? -> y
+#   Núcleos?      -> 4
+
+# 5. Monitorear la ejecución
+tail -f run_expand/output.txt
+
+# 6. Verificar completitud de la Etapa 1
+grep "PROGRAM MAIN: Execution ended Normally" run_expand/output.txt
+ls run_expand/pickup.ckptA.*    # checkpoint generado
+
+# 7. Preparar Etapa 2: editar run_expand/data
+# Cambiar en &PARM03:
+#   nIter0 = 7200,
+#   startTime = 216000.,
+#   endTime = 432000.,
+#   pickupSuff = 'ckptA',
+# Y comentar en &PARM05:
+#   # meridWindFile = ...
+#   # hydrogThetaFile = ...
+#   # hydrogSaltFile = ...
+
+# 8. Ejecutar Etapa 2
+bash run_expands.sh
+\end{lstlisting}
+
+\section{Flujo de Post-Procesamiento}
+
+\begin{lstlisting}[style=python, caption={Flujo completo de post-procesamiento en Python}]
+import sys
+sys.path.insert(0, '/Volumes/ESTEBAN_MIT/MITgcm/verification/Output_IWBay/')
+
+from MIT_DatProcesW import get_iwbay_paths
+from MIT_2DProcessing import (procesar_varios_escenarios,
+                               guardar_zoom_2d_npz,
+                               animar_zoom_desde_npz)
+from baro_tools import procesar_varios_escenarios_baro_fullcol
+
+# 1. Obtener rutas
+rutas = get_iwbay_paths()
+
+# 2. Patrones de etapas
+stage_patterns = [
+    'mnc_000*/diag_rho.*.nc',    # Etapa 1
+    'mnc_000*/diag_rho_s2.*.nc'  # Etapa 2
+]
+
+# 3. Procesar todos los escenarios
+escenarios = rutas['scenarios']  # {'realistic': ..., 'linear': ..., '2layer': ...}
+
+procesar_varios_escenarios(
+    scenarios_dict = escenarios,
+    subdir_bay     = 'run_expand',
+    subdir_nobay   = 'run_expand_nobay',
+    stage_patterns = stage_patterns,
+    save_dir       = './npz_out/',
+    j_centro       = 315,
+    radio          = 50
+)
+
+# 4. Descomposición barotropica para W
+procesar_varios_escenarios_baro_fullcol(
+    scenarios      = escenarios,
+    subdir_bay     = 'run_expand',
+    subdir_nobay   = 'run_expand_nobay',
+    varnames       = ['U', 'V', 'W'],
+    stage_patterns = stage_patterns,
+    save_dir       = './npz_baro_full/'
+)
+
+# 5. Generar animaciones para cada escenario
+for nombre_esc, ruta_esc in escenarios.items():
+    for prof in [110., 250.]:
+        npz = f'./npz_out/{nombre_esc}_W_zoom_z{int(prof)}m.npz'
+        guardar_zoom_2d_npz(
+            scenario_label = nombre_esc,
+            outdir_bay     = f'{ruta_esc}/run_expand/',
+            outdir_nobay   = f'{ruta_esc}/run_expand_nobay/',
+            varname        = 'W',
+            depth_m        = prof,
+            stage_patterns = stage_patterns,
+            save_dir       = './npz_out/'
+        )
+        animar_zoom_desde_npz(
+            npz_path = npz,
+            outname  = f'{nombre_esc}_W{int(prof)}m_zoom.mp4',
+            vmin=-0.003, vmax=0.003, fps=3
+        )
+
+print("Post-procesamiento completo.")
+\end{lstlisting}
+
+% ============================================================
+\chapter{Resolución de Problemas Comunes}
+\label{ch:troubleshooting}
+% ============================================================
+
+\section{Errores de Compilación}
+
+\begin{table}[H]
+\centering
+\caption{Errores comunes de compilación y sus soluciones.}
+\label{tab:errores_comp}
+\begin{tabularx}{\textwidth}{p{5cm}X}
+\toprule
+\textbf{Error} & \textbf{Solución} \\
+\midrule
+\texttt{Error: Type mismatch in argument...} & Añadir \texttt{-fallow-argument-mismatch} en el archivo de opciones (automático si gfortran $\geq 10$) \\
+\texttt{Cannot open netcdf.inc} & Verificar que \texttt{NETCDF\_INCDIR} apunta a la ruta correcta de NetCDF \\
+\texttt{genmake2: command not found} & Verificar la ruta relativa \texttt{../../../tools/genmake2}; ejecutar desde \texttt{build/} \\
+\texttt{make depend} falla & Verificar que \texttt{NETCDF\_HOME} está correctamente definido \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Errores de Ejecución}
+
+\begin{table}[H]
+\centering
+\caption{Errores comunes de ejecución y sus soluciones.}
+\label{tab:errores_ejec}
+\begin{tabularx}{\textwidth}{p{5cm}X}
+\toprule
+\textbf{Error} & \textbf{Solución} \\
+\midrule
+\texttt{Too many open files} & Ejecutar \texttt{ulimit -n 6000} antes del modelo \\
+\texttt{Instability detected} / \texttt{NaN} & Reducir el paso de tiempo \texttt{deltaT} en el archivo \texttt{data} \\
+\texttt{pickup file not found} & Verificar que \texttt{pickupSuff='ckptA'} y que el archivo \texttt{pickup.ckptA.*} existe en el directorio de ejecución \\
+\texttt{MPI error: nPx*nPy != np} & El número de procesos en \texttt{mpirun -np X} debe ser exactamente \texttt{nPx*nPy} definido en \texttt{SIZE.h} (= 4) \\
+Ejecución MPI con binario sin MPI & Recompilar con la bandera \texttt{-mpi} en \texttt{genmake2} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Errores de Post-Procesamiento}
+
+\begin{table}[H]
+\centering
+\caption{Errores comunes de post-procesamiento y sus soluciones.}
+\label{tab:errores_post}
+\begin{tabularx}{\textwidth}{p{5cm}X}
+\toprule
+\textbf{Error} & \textbf{Solución} \\
+\midrule
+\texttt{ModuleNotFoundError: MITgcmutils} & Instalar con \texttt{pip install MITgcmutils} \\
+\texttt{FileNotFoundError: diag\_rho*.nc} & Verificar que la simulación terminó y los archivos MNC existen en \texttt{mnc\_000X/} \\
+\texttt{IndexError} al leer malla & Verificar que el patrón \texttt{grid\_pattern} es correcto y los archivos de malla existen \\
+Dimensiones inconsistentes & Verificar que el número de etapas en \texttt{stage\_patterns} coincide con las etapas ejecutadas \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ============================================================
+\chapter{Referencia Rápida de Comandos}
+\label{ch:referencia}
+% ============================================================
+
+\section{Compilación}
+
+\begin{lstlisting}[style=bash]
+# Sin MPI
+cd build/
+../../../tools/genmake2 -mods ../code/ \
+    -optfile ../../../tools/build_options/darwin_arm64_gfortran
+make depend && make
+
+# Con MPI
+../../../tools/genmake2 -mods ../code/ \
+    -optfile ../../../tools/build_options/darwin_arm64_gfortran \
+    -mpi
+make depend && make
+\end{lstlisting}
+
+\section{Ejecución}
+
+\begin{lstlisting}[style=bash]
+# Serial
+cd run_expand/ && cp ../build/mitgcmuv .
+ulimit -n 6000 && ./mitgcmuv > output.txt
+
+# Paralelo MPI (4 núcleos)
+ulimit -n 6000 && mpirun -np 4 ./mitgcmuv > output.txt
+
+# Script completo (compilación + ejecución)
+bash compile_and_run_expand.sh
+
+# Solo ejecución (sin recompilar)
+bash run_expands.sh
+\end{lstlisting}
+
+\section{Monitoreo}
+
+\begin{lstlisting}[style=bash]
+tail -f output.txt                         # Progreso en tiempo real
+grep "MAIN LOOP" output.txt | tail -5      # Iteración actual
+grep "Execution ended Normally" output.txt # Verificar finalización
+ls pickup.ckptA.*                          # Checkpoint de Etapa 1
+\end{lstlisting}
+
+\section{Post-Procesamiento}
+
+\begin{lstlisting}[style=bash]
+# Desde el directorio Output_IWBay/
+jupyter notebook Transectos.ipynb         # Análisis principal
+jupyter notebook Espectros.ipynb          # Análisis espectral
+python modos_verticales_IW.py             # Modos verticales
+python compute_wind_energy.py --help      # Energía del viento
+\end{lstlisting}
+
+% ============================================================
+\chapter{Parámetros del Archivo data: Referencia Completa}
+\label{ch:data_ref}
+% ============================================================
+
+\section{Bloque \texttt{\&PARM01} — Física}
+
+\begin{lstlisting}[style=namelist, caption={Parámetros físicos principales del archivo data}]
+ &PARM01
+  viscAh            = 100.,    ! Viscosidad lateral [m^2/s]
+  viscAz            = 1.E-5,   ! Viscosidad vertical [m^2/s]
+  diffKhT           = 100.,    ! Difusividad lateral T [m^2/s]
+  diffKzT           = 1.E-5,   ! Difusividad vertical T [m^2/s]
+  diffKhS           = 100.,    ! Difusividad lateral S [m^2/s]
+  diffKzS           = 1.E-5,   ! Difusividad vertical S [m^2/s]
+  tRef              = 16.582,  ! Temp. de referencia [grados C]
+  sRef              = 33.6,    ! Sal. de referencia [PSU]
+  no_slip_sides     = .FALSE., ! Condición de borde libre lateral
+  no_slip_bottom    = .TRUE.,  ! Sin deslizamiento en el fondo
+  eosType           = 'LINEAR',! Ecuación de estado lineal
+  tAlpha            = 2.E-4,   ! Expansión térmica [1/K]
+  sBeta             = 7.4E-4,  ! Contracción halina [1/PSU]
+  implicitFreeSurface = .TRUE., ! Superficie libre implícita
+  saltStepping      = .TRUE.,  ! Evolución temporal de S
+ /
+\end{lstlisting}
+
+\section{Bloque \texttt{\&PARM02} — Discretización}
+
+\begin{lstlisting}[style=namelist, caption={Parámetros de discretización}]
+ &PARM02
+  coriolis          = .TRUE.,
+  f0                = 6.97E-5, ! Parámetro de Coriolis [1/s]
+  beta              = 0.,      ! Plano-f (sin variación meridional)
+ /
+\end{lstlisting}
+
+\section{Bloque \texttt{\&PARM03} — Tiempo}
+
+\begin{lstlisting}[style=namelist, caption={Parámetros temporales (Etapa 1)}]
+ &PARM03
+  nIter0            = 0,         ! Iteración inicial
+  startTime         = 0.,        ! Tiempo inicial [s]
+  endTime           = 216000.,   ! Tiempo final [s]
+  deltaT            = 30.,       ! Paso de tiempo [s]
+  pChkptFreq        = 216000.,   ! Frecuencia de checkpoint permanente [s]
+  chkptFreq         = 0.,        ! Checkpoint en pickle (desactivado)
+  dumpFreq          = 0.,        ! Salida de estado completo (desactivado)
+  monitorFreq       = 3600.,     ! Frecuencia de monitoreo en stdout [s]
+  periodicExternalForcing  = .TRUE.,
+  externForcingPeriod      = 1200.,  ! Periodo del forzamiento [s]
+  externForcingCycle       = 216000.,! Ciclo del forzamiento [s]
+ /
+\end{lstlisting}
+
+\section{Bloque \texttt{\&PARM04} — Malla}
+
+\begin{lstlisting}[style=namelist, caption={Parámetros de malla}]
+ &PARM04
+  usingCartesianGrid = .TRUE.,
+  delXfile           = 'delX_560.bin',   ! Espaciado en X [m]
+  delYfile           = 'delY_352.bin',   ! Espaciado en Y [m]
+  delR               = 1.00, 1.50, 2.00, 2.50, 3.00, 3.50,
+                       4.00, 5.00, 5.00, 5.00, 6.00, 7.00,
+                       7.00, 8.00, 8.00, 9.00, 10.0, 11.0,
+                       11.0, 12.0, 13.0, 13.0, 14.0, 15.0,
+                       16.0, 17.0, 18.0, 19.0, 20.0, 21.0,
+                       22.0, 23.0, 24.0, 26.0, 27.0, 28.0,
+                       30.0, 31.0, 33.0, 34.0, 36.0, 38.0,
+                       39.0, 41.0, 43.0, 44.0, 45.0, 45.5,
+                       45.8, 45.8,       ! Espesores de capa [m]
+ /
+\end{lstlisting}
+
+\section{Bloque \texttt{\&PARM05} — Archivos de Entrada}
+
+\begin{lstlisting}[style=namelist, caption={Archivos binarios de entrada del modelo}]
+ &PARM05
+  bathyFile        = 'bathy_bay_560x352.bin',
+  hydrogThetaFile  = 'feb_temp_50zlev_560x352.bin',  ! Solo Etapa 1
+  hydrogSaltFile   = 'feb_salt_50zlev_560x352.bin',  ! Solo Etapa 1
+  meridWindFile    = 'tau_y_periodic_560x352.bin',   ! Solo Etapa 1
+ /
+\end{lstlisting}
+
+% ============================================================
+\chapter{Comparación de los Tres Escenarios}
+\label{ch:comparacion}
+% ============================================================
+
+\begin{table}[H]
+\centering
+\caption{Tabla comparativa completa de los tres experimentos de estratificación.}
+\label{tab:comparacion}
+\begin{tabularx}{\textwidth}{lXXX}
+\toprule
+\textbf{Parámetro} & \textbf{Realista} & \textbf{Dos capas} & \textbf{Lineal} \\
+\midrule
+Perfil de temperatura & Climatología de febrero & Escalón idealizado & Lineal en profundidad \\
+Perfil de salinidad & Climatología de febrero & Cero & Constante \\
+$\beta$ (sBeta) & \SI{7.4e-4}{PSU^{-1}} & 0 & 0 \\
+\texttt{tRef} & \SI{16.58}{\celsius} & \SI{11.4}{\celsius} & \SI{33.6}{\celsius} \\
+\texttt{sRef} & \SI{33.6}{PSU} & \SI{0.0}{PSU} & \SI{0.0}{PSU} \\
+\texttt{saltStepping} & .TRUE. & .FALSE. & .FALSE. \\
+$N^2(z)$ & Variable & Nulo (salvo interfaz) & Constante \\
+Datos comprometidos & Etapa 1 & Etapa 2 & Etapa 2 \\
+Velocidad fase ($c_1$) teórica & Por modos verticales & $\sqrt{g'H_1H_2/(H_1+H_2)}$ & $NH/\pi$ \\
+Directorio & \texttt{BayIW\_Rectan/} & \texttt{BayIW\_Rectan\_2layer/} & \texttt{BayIW\_Rectan\_linear/} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ============================================================
+\chapter{Glosario}
+\label{ch:glosario}
+% ============================================================
+
+\begin{description}[leftmargin=3.5cm, style=nextline]
+  \item[MITgcm] \textit{MIT General Circulation Model}. Modelo de circulación general oceánica y atmosférica desarrollado en el MIT.
+  \item[OBCS] \textit{Open Boundary Conditions}. Paquete de MITgcm para condiciones de frontera abierta.
+  \item[MNC] \textit{Multi-NetCDF}. Paquete de MITgcm para salida en formato NetCDF.
+  \item[hFac] Factor de celda húmeda. Fracción de una celda de la malla que está ocupada por agua (0 = seco, 1 = completamente sumergido).
+  \item[$N^2$] Frecuencia de flotabilidad al cuadrado (Brunt-Väisälä). $N^2 = -(g/\rho_0)\,\partial\rho/\partial z$.
+  \item[$f_0$] Parámetro de Coriolis. $f_0 = 2\Omega\sin\phi$ donde $\phi$ es la latitud.
+  \item[tAlpha] Coeficiente de expansión térmica en la ecuación de estado lineal.
+  \item[sBeta] Coeficiente de contracción halina en la ecuación de estado lineal.
+  \item[Etapa 1] Fase de simulación con forzamiento de viento activo (0--\SI{216000}{s}).
+  \item[Etapa 2] Fase de simulación sin forzamiento de viento (216\,000--\SI{432000}{s}).
+  \item[run\_expand] Directorio de ejecución del modelo con geometría de bahía.
+  \item[run\_expand\_nobay] Directorio de ejecución del modelo sin bahía (caso control).
+  \item[RHOAnoma] Anomalía de densidad: $\rho' = \rho - \rho_\text{ref}$.
+  \item[NPZ] Formato binario de NumPy para guardar múltiples arrays (extensión \texttt{.npz}).
+  \item[MPI] \textit{Message Passing Interface}. Protocolo de comunicación para computación paralela.
+  \item[PID] \textit{Process IDentifier}. Identificador del proceso en el sistema operativo.
+  \item[ulimit] Comando de Unix para establecer límites de recursos del proceso (ej., archivos abiertos).
+  \item[Orlanski] Condición de radiación de Orlanski: permite que las ondas salgan del dominio sin reflexión.
+\end{description}
+
+% ============================================================
+\chapter{Referencias}
+\label{ch:referencias}
+% ============================================================
+
+\begin{enumerate}
+  \item Marshall, J., Adcroft, A., Hill, C., Perelman, L., \& Heisey, C. (1997). A finite-volume, incompressible Navier-Stokes model for studies of the ocean on parallel computers. \textit{Journal of Geophysical Research: Oceans}, 102(C3), 5753--5766.
+
+  \item Adcroft, A., Hill, C., Campin, J.-M., Marshall, J., \& Heimbach, P. (2004). Overview of the formulation and numerics of the MIT GCM. In \textit{Proceedings of the ECMWF Seminar Series on Numerical Methods}, Recent Developments in Numerical Methods for Atmosphere and Ocean Modelling, 139--149.
+
+  \item Cushman-Roisin, B., \& Beckers, J.-M. (2011). \textit{Introduction to Geophysical Fluid Dynamics: Physical and Numerical Aspects} (2nd ed.). Academic Press.
+
+  \item Gill, A. E. (1982). \textit{Atmosphere-Ocean Dynamics}. Academic Press.
+
+  \item Vlasenko, V., Stashchuk, N., \& Hutter, K. (2005). \textit{Baroclinic Tides: Theoretical Modeling and Observational Evidence}. Cambridge University Press.
+
+  \item MITgcm Group. (2024). \textit{MITgcm User Manual}. Disponible en: \url{https://mitgcm.readthedocs.io/en/latest/}
+
+  \item Orlanski, I. (1976). A simple boundary condition for unbounded hyperbolic flows. \textit{Journal of Computational Physics}, 21(3), 251--269.
+
+  \item Legg, S., \& Adcroft, A. (2003). Internal wave breaking at concave and convex continental slopes. \textit{Journal of Physical Oceanography}, 33(11), 2224--2246.
+\end{enumerate}
+
+% ============================================================
+\appendix
+% ============================================================
+
+\chapter{Fragmento Completo del Script compile\_and\_run\_expand.sh}
+\label{ap:script}
+
+\begin{lstlisting}[style=bash, caption={Script compile\_and\_run\_expand.sh completo}]
+#!/bin/bash
+# Script para compilar, limpiar y ejecutar el modelo MITgcm
+# con opcion de usar MPI
+
+# --- Compilacion en build ---
+echo "Accediendo al directorio 'build'..."
+cd build/ || { echo "No se pudo acceder al directorio 'build'."; exit 1; }
+
+read -p "Limpiar build antes de generar el makefile? [y/n]: " resp_clean
+if [[ "$resp_clean" == [yY] ]]; then
+    make clean
+    rm -rf *
+fi
+
+GENMAKE2_PATH="../../../tools/genmake2"
+BUILD_OPTIONS_PATH="../../../tools/build_options/darwin_arm64_gfortran"
+
+read -p "Compilar con MPI? [y/n]: " comp_mpi
+if [[ "$comp_mpi" == [yY] ]]; then
+    $GENMAKE2_PATH -mods ../code/ -optfile $BUILD_OPTIONS_PATH -mpi
+else
+    $GENMAKE2_PATH -mods ../code/ -optfile $BUILD_OPTIONS_PATH
+fi
+
+make depend && make || { echo "Error en la compilacion."; exit 1; }
+cd ..
+
+# --- Opciones comunes de ejecucion ---
+read -p "Limpiar run_expand y run_expand_nobay? [y/n]: " resp_clean_global
+read -p "Ejecutar con MPI? [y/n]: " exec_mpi_global
+[[ "$exec_mpi_global" == [yY] ]] && read -p "Numero de nucleos: " np_global
+
+# --- Funcion para ejecutar un caso ---
+ejecutar_caso() {
+    local DIR=$1
+    cd "$DIR" || exit 1
+    if [[ "$resp_clean_global" == [yY] ]]; then
+        rm -f pickup* PHref* RhoRef.* output.txt STDERR.* mitgcmuv STD*
+        rm -rf mnc_000*
+    fi
+    cp ../build/mitgcmuv .
+    ulimit -n 6000
+    if [[ "$exec_mpi_global" == [yY] ]]; then
+        time mpirun -np "$np_global" ./mitgcmuv > output.txt
+    else
+        time ./mitgcmuv > output.txt
+    fi
+    echo "Finalizacion en $DIR."
+    cd ..
+}
+
+ejecutar_caso run_expand
+ejecutar_caso run_expand_nobay
+
+echo "Todas las simulaciones han finalizado exitosamente."
+\end{lstlisting}
+
+\chapter{Archivo data.pkg}
+\label{ap:datapkg}
+
+\begin{lstlisting}[style=namelist, caption={Contenido de run\_expand/data.pkg}]
+ &PACKAGES
+  useMNC         = .TRUE.,
+  useDiagnostics = .TRUE.,
+  useOBCS        = .TRUE.,
+ /
+\end{lstlisting}
+
+\chapter{Archivo data.mnc}
+\label{ap:datamnc}
+
+\begin{lstlisting}[style=namelist, caption={Configuración de salida NetCDF (data.mnc)}]
+ &MNC_01
+  mnc_use_outdir   = .TRUE.,
+  mnc_outdir_str   = 'mnc_',   ! prefijo de los directorios de salida
+  mnc_outdir_num   = 1,        ! usar numeracion por rango MPI
+ /
+\end{lstlisting}
+
+\end{document}

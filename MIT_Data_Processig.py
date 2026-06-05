@@ -1,6 +1,6 @@
 from pathlib import Path
 import numpy as np
-from scipy.signal import detrend
+from scipy.signal import detrend, get_window
 import MITgcmutils as MIT
 
 # -------------------------
@@ -96,13 +96,15 @@ def guardar_series_y_espectros(
         series_npz[f"{label}_t_horas"]  = t_cut_horas
         series_npz[f"{label}_eta_diff"] = eta_diff_cut
 
-        # FFT simple
-        eta_detrend = detrend(eta_diff_cut)
-        dt = t_cut[1] - t_cut[0] if len(t_cut) > 1 else 1.0
-        N = len(eta_detrend)
-        Y = np.fft.rfft(eta_detrend)
+        # FFT Welch/Parseval con ventana Hann  [m² Hz⁻¹ — notebook aplica ×3600]
+        dt = t_cut[1] - t_cut[0] if len(t_cut) > 1 else 1.0   # segundos
+        N   = len(eta_diff_cut)
+        win = get_window('hann', N, fftbins=True)
+        U_w = float((win**2).sum())
+        eta_detrend = detrend(eta_diff_cut) * win
+        Y    = np.fft.rfft(eta_detrend)
         freqs = np.fft.rfftfreq(N, d=dt)
-        PSD = (1.0 / N**2) * np.abs(Y)**2
+        PSD  = (np.abs(Y)**2) / (U_w * (1.0 / dt))   # m² Hz⁻¹
         freq_cph = freqs * 3600.0
 
         espec_npz[f"{label}_freq_cph"] = freq_cph
@@ -287,7 +289,7 @@ def graficar_estaciones_en_escenario(
     plt.yscale("log", base=10)
     for lab in estaciones_orden:
         freq_cph = despec[f"{lab}_freq_cph"]
-        PSD      = despec[f"{lab}_PSD"]
+        PSD      = despec[f"{lab}_PSD"] * 3600.0   # Hz⁻¹ → cph⁻¹
         plt.plot(freq_cph, PSD, label=f"Estación {lab}", color=color_map.get(lab, None))
 
     plt.axvline(seiche_freq_cph, color='k', linestyle='--', linewidth=0.7, label='f seiche')
@@ -363,7 +365,7 @@ def comparar_escenarios_en_estacion(
             raise KeyError(f"El archivo {paths['espectros']} no contiene claves para la estación '{estacion_label}'.")
 
         series_data.append((scenario_name, t_h, eta))
-        espec_data.append((scenario_name, f_cph, PSD))
+        espec_data.append((scenario_name, f_cph, PSD * 3600.0))   # Hz⁻¹ → cph⁻¹
 
     # ---------- Figura 1: ΔEta vs tiempo ----------
     plt.figure(figsize=(7,5))

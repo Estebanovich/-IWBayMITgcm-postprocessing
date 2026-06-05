@@ -49,6 +49,7 @@ def get_iwbay_paths():
         "realistic": base_karina / "BayIW_Rectan",
         "linear": base_linear / "BayIW_Rectan_linear",
         "2layer": base_karina / "BayIW_Rectan_2layer",
+        "linear_2xwind": base_karina / "BayIW_Rectan_linear_2xwind",
     }
 
     return {
@@ -228,10 +229,23 @@ def _is_index_axis(v, n_expected):
 
 
 def _open_mnc_or_raise(dirpath: Path, pattern: str):
-    matches = sorted(glob.glob(str(dirpath / pattern)))
-    if not matches:
-        raise FileNotFoundError(f"No encontré archivos para patrón: {pattern} en {dirpath}")
-    return MIT.mnc_files(str(dirpath / pattern))
+    """
+    Abre archivos MNC que coincidan con ``dirpath / pattern``.
+
+    Si no encuentra nada directamente, reintenta dentro de los
+    subdirectorios ``mnc_00*/`` (salida estándar de MITgcm con MNC).
+    """
+    search = str(dirpath / pattern)
+    if not glob.glob(search):
+        # Intentar dentro de subdirectorios MNC (mnc_0001/, mnc_0002/, ...)
+        search = str(dirpath / "mnc_00*" / pattern)
+        if not glob.glob(search):
+            raise FileNotFoundError(
+                f"No encontré '{pattern}' en:\n"
+                f"  {dirpath}\n"
+                f"  {dirpath}/mnc_00*/"
+            )
+    return MIT.mnc_files(search)
 
 
 def cargar_datos_mitgcm_etapas(outdir_bay: Path,
@@ -419,14 +433,16 @@ def guardar_W_series_y_espectros(
             series_npz[f"{label}_t_horas"]   = t_cut_h
             series_npz[f"{label}_{keyW}"]    = dW_cut
 
-            # espectro simple
+            # espectro Welch/Parseval con ventana Hann
             if len(t_cut) > 1:
-                eta_detr = detrend(dW_cut)
-                dt = t_cut[1] - t_cut[0]
-                N  = len(eta_detr)
-                Y  = np.fft.rfft(eta_detr)
+                dt  = t_cut[1] - t_cut[0]           # segundos
+                N   = len(dW_cut)
+                win = get_window('hann', N, fftbins=True)
+                U_w = float((win**2).sum())
+                eta_detr = detrend(dW_cut) * win
+                Y    = np.fft.rfft(eta_detr)
                 freqs = np.fft.rfftfreq(N, d=dt)
-                PSD = (1.0 / N**2) * np.abs(Y)**2
+                PSD  = (np.abs(Y)**2) / (U_w * (1.0 / dt)) * 3600.0
                 freq_cph = freqs * 3600.0
             else:
                 PSD = np.array([np.nan]); freq_cph = np.array([np.nan])
@@ -540,20 +556,28 @@ def guardar_W_series_y_espectros_escenario(
         "paths": {"bay": str(outdir_bay), "nobay": str(outdir_nobay)},
         "stage_patterns": list(stage_patterns)
     }
+    save_dir = Path(save_dir)
     save_dir.mkdir(parents=True, exist_ok=True)
-    guardar_W_series_y_espectros(
-        nc_bay_list  = data["nc_bay_list"],
-        nc_nobay_list= data["nc_nobay_list"],
-        gr_bay       = data["gr_bay"],
-        time_concat  = data["time"],
-        stations     = stations,
-        depths_m     = depths_m,
-        tmin_horas   = tmin_horas,
-        save_path    = save_dir,
-        save_prefix_base = f"{scenario_label}_W",
-        extra_meta   = extra_meta,
-        prefer_RF    = prefer_RF
-    )
+    try:
+        guardar_W_series_y_espectros(
+            nc_bay_list  = data["nc_bay_list"],
+            nc_nobay_list= data["nc_nobay_list"],
+            gr_bay       = data["gr_bay"],
+            time_concat  = data["time"],
+            stations     = stations,
+            depths_m     = depths_m,
+            tmin_horas   = tmin_horas,
+            save_path    = save_dir,
+            save_prefix_base = f"{scenario_label}_W",
+            extra_meta   = extra_meta,
+            prefer_RF    = prefer_RF
+        )
+    finally:
+        _close_mnc(data["gr_bay"])
+        for nc in data["nc_bay_list"]:
+            _close_mnc(nc)
+        for nc in data["nc_nobay_list"]:
+            _close_mnc(nc)
 
 def procesar_varios_escenarios_W(
     scenarios_dict: dict,
@@ -565,13 +589,28 @@ def procesar_varios_escenarios_W(
     radio: int = _RADIO_DEFAULT,
     depths_m=(110.0, 250.0),
     stage_patterns = ("state.0000000000.t*.nc", "state.0000007200.t*.nc"),
-    prefer_RF: bool = False
-):
+    prefer_RF: bool = False,
+) -> dict:
+    """
+    Procesa ΔW para todos los escenarios en ``scenarios_dict``.
+
+    Retorna
+    -------
+    dict[str, list[Path]]
+        Claves = etiquetas de escenario; valores = lista de rutas NPZ generadas.
+    """
+    save_dir = Path(save_dir)
+    results: dict = {}
     for scen_label, base_path in scenarios_dict.items():
         outdir_bay   = Path(base_path) / subdir_bay
         outdir_nobay = Path(base_path) / subdir_nobay
+        for d, name in [(outdir_bay, "bay"), (outdir_nobay, "nobay")]:
+            if not d.exists():
+                raise FileNotFoundError(
+                    f"[{scen_label}] Directorio {name} no encontrado: {d}"
+                )
         print(f"\n=== Escenario (W): {scen_label} ===")
-        guardar_W_series_y_espectros_escenario(
+        out = guardar_W_series_y_espectros_escenario(
             scenario_label = scen_label,
             outdir_bay     = outdir_bay,
             outdir_nobay   = outdir_nobay,
@@ -581,21 +620,22 @@ def procesar_varios_escenarios_W(
             radio          = radio,
             depths_m       = depths_m,
             stage_patterns = stage_patterns,
-            prefer_RF      = prefer_RF
+            prefer_RF      = prefer_RF,
         )
-    print("\n[FIN] W para todos los escenarios.]")
+        results[scen_label] = out if isinstance(out, list) else []
+    print("\n[FIN] W para todos los escenarios.")
+    return results
 
 # ─────────────────────────────────────────────────────────────
 # Helpers
 # ─────────────────────────────────────────────────────────────
 def _load_npz_with_meta(series_npz_path, espectros_npz_path):
-    dseries = np.load(series_npz_path, allow_pickle=False)
-    despec  = np.load(espectros_npz_path, allow_pickle=False)
+    dseries = np.load(series_npz_path, allow_pickle=True)
+    despec  = np.load(espectros_npz_path, allow_pickle=True)
     meta = json.loads(str(dseries["meta_json"]))
     return dseries, despec, meta
 
 def _keyW_from_meta(meta):
-    # Usa la profundidad del meta para construir las claves
     d = int(round(meta.get("depth_m", 0)))
     return f"W{d}m"
 
@@ -606,73 +646,222 @@ def _auto_scenario_colors(escenarios_npz: dict, scenario_colors: dict | None):
     cmap = plt.get_cmap("tab10")
     return {k: cmap(i % 10) for i, k in enumerate(keys)}
 
+def _detectar_estaciones(d0, keyW: str) -> list:
+    """Infiere etiquetas de estación a partir de las claves del NPZ."""
+    labels: set = set()
+    pat1 = re.compile(r"^(?P<label>.+?)_t_horas$")
+    pat2 = re.compile(rf"^(?P<label>.+?)_{re.escape(keyW)}$")
+    for k in d0.files:
+        m = pat1.match(k) or pat2.match(k)
+        if m:
+            labels.add(m.group("label"))
+    ordered = sorted(labels)
+    if "Seiche" in ordered:
+        ordered.insert(0, ordered.pop(ordered.index("Seiche")))
+    return ordered
+
+def _build_color_map(stations_meta: list, estaciones: list) -> dict:
+    """Construye color por estación desde meta; rellena con tab10 si falta."""
+    color_map: dict = {}
+    for st in stations_meta:
+        lab = st.get("label")
+        col = st.get("color")
+        if lab and col not in (None, "", "None"):
+            color_map[lab] = col
+    cmap = plt.get_cmap("tab10")
+    for i, lab in enumerate(sorted(estaciones)):
+        if color_map.get(lab) in (None, "", "None", {}):
+            color_map[lab] = cmap(i % 10)
+    return color_map
+
+def _verificar_consistencia_keyW(escenarios_npz: dict, keyW: str) -> None:
+    """Lanza ValueError si algún NPZ tiene profundidad distinta a keyW."""
+    for scen, paths in escenarios_npz.items():
+        dm = np.load(paths["series"], allow_pickle=True)
+        meta = json.loads(str(dm["meta_json"]))
+        kw = _keyW_from_meta(meta)
+        if kw != keyW:
+            raise ValueError(
+                f"Profundidad inconsistente en '{scen}': "
+                f"{paths['series']} tiene '{kw}', esperado '{keyW}'."
+            )
+
+def _cargar_datos_W(
+    escenarios_npz: dict,
+    estaciones: list,
+    keyW: str,
+) -> tuple:
+    """
+    Carga series y espectros de todos los escenarios en una sola pasada.
+
+    Retorna
+    -------
+    data_series : list[(estacion, scen_name, t_h, dW)]
+    data_spec   : list[(estacion, scen_name, f_cph, PSD)]
+    scenarios_order : list[str]   — orden de iteración
+    """
+    data_series: list = []
+    data_spec:   list = []
+    scenarios_order: list = []
+
+    for scen, paths in escenarios_npz.items():
+        dser = np.load(paths["series"],    allow_pickle=True)
+        desp = np.load(paths["espectros"], allow_pickle=True)
+        meta = json.loads(str(dser["meta_json"]))
+        scen_name = meta.get("scenario", scen)
+        scenarios_order.append(scen_name)
+
+        for lab in estaciones:
+            try:
+                t_h = dser[f"{lab}_t_horas"]
+                dW  = dser[f"{lab}_{keyW}"]
+            except KeyError:
+                raise KeyError(
+                    f"{paths['series']}: sin claves para estación '{lab}' ({keyW})."
+                )
+            try:
+                f_cph = desp[f"{lab}_freq_cph"]
+                PSD   = desp[f"{lab}_PSD_{keyW}"]
+            except KeyError:
+                raise KeyError(
+                    f"{paths['espectros']}: sin claves espectrales para '{lab}' ({keyW})."
+                )
+            data_series.append((lab, scen_name, t_h, dW))
+            data_spec.append((lab, scen_name, f_cph, PSD))
+
+    return data_series, data_spec, scenarios_order
+
+def _make_legend_handles(
+    scenarios_order: list,
+    estaciones: list,
+    color_map: dict,
+    scenario_linestyles: dict,
+    linewidth: float,
+) -> tuple:
+    """Construye los handles de leyenda para escenarios y estaciones."""
+    scen_handles = [
+        Line2D([0], [0], color="k",
+               linestyle=scenario_linestyles.get(s, "-"),
+               linewidth=linewidth, label=s)
+        for s in scenarios_order
+    ]
+    stn_handles = [
+        Line2D([0], [0], color=color_map.get(lab, "k"),
+               linestyle="-", linewidth=linewidth, label=lab)
+        for lab in estaciones
+    ]
+    return scen_handles, stn_handles
+
 # ─────────────────────────────────────────────────────────────
 # 1) Estaciones en un escenario (W a una profundidad)
 # ─────────────────────────────────────────────────────────────
 def graficar_W_estaciones_en_escenario(
     series_npz_path: str,
     espectros_npz_path: str,
-    estaciones_orden: list | None = None,   # p.ej. ["Seiche","A","B","C"]
+    estaciones_orden: list | None = None,
     seiche_freq_cph: float = 0.303356,
-    coriolis_f: float = 0.04,   # cph for lat ~ 41.5°N
-    xlim_cph=(0, 0.8),
-    ylim_psd=(1e-13, 1e-7),
-    titulo_suffix: str | None = None
-):
+    coriolis_f: float = 0.04,
+    xlim_cph: tuple = (0, 0.8),
+    ylim_psd: tuple = (1e-13, 1e-7),
+    tlim: tuple | None = None,
+    which: tuple = ("series", "espectro"),
+    titulo_suffix: str | None = None,
+    figsize: tuple = (7, 5),
+    linewidth: float = 1.4,
+    alpha: float = 1.0,
+    save_fig: bool = False,
+    show_fig: bool = True,
+    save_dir: str | Path = "./figs",
+    dpi: int = 150,
+) -> dict:
     """
-    Grafica ΔW (bahía - sin bahía) para todas las estaciones de un escenario
-    a la profundidad indicada por el propio archivo (según meta.depth_m).
+    Grafica ΔW (bahía − sin bahía) para todas las estaciones de un escenario.
+
+    Parámetros
+    ----------
+    which       : subconjunto de figuras a generar: ``("series",)``,
+                  ``("espectro",)`` o ambas ``("series", "espectro")``.
+    tlim        : (t_min, t_max) en horas para el eje temporal; None = auto.
+    save_fig    : si True guarda las figuras en ``save_dir``.
+    show_fig    : si True llama plt.show().
+
+    Retorna
+    -------
+    dict con claves ``"series"`` y/o ``"espectro"`` apuntando a los objetos Figure.
     """
     dseries, despec, meta = _load_npz_with_meta(series_npz_path, espectros_npz_path)
     scenario = meta.get("scenario", "escenario")
-    keyW = _keyW_from_meta(meta)  # e.g., "W110m"
+    keyW  = _keyW_from_meta(meta)
     depth = meta.get("depth_m", None)
 
     stations_meta = meta.get("stations", [])
     if estaciones_orden is None:
-        estaciones_orden = [st["label"] for st in stations_meta]
+        estaciones_orden = _detectar_estaciones(dseries, keyW)
+    color_map = _build_color_map(stations_meta, estaciones_orden)
 
-    color_map = {st["label"]: (st.get("color") or None) for st in stations_meta}
+    depth_tag = f"{int(round(depth))}m" if depth is not None else "Xm"
+    save_dir  = Path(save_dir)
+    save_dir.mkdir(parents=True, exist_ok=True)
+    out: dict = {}
 
-    # Serie temporal
-    plt.figure(figsize=(7,5))
-    for lab in estaciones_orden:
-        t_h = dseries[f"{lab}_t_horas"]
-        dW  = dseries[f"{lab}_{keyW}"]
-        plt.plot(t_h, dW, label=f"Estación {lab}", color=color_map.get(lab, None))
+    # ── Serie temporal ───────────────────────────────────────────────────
+    if "series" in which:
+        fig, ax = plt.subplots(figsize=figsize)
+        for lab in estaciones_orden:
+            t_h = dseries[f"{lab}_t_horas"]
+            dW  = dseries[f"{lab}_{keyW}"]
+            ax.plot(t_h, dW, label=f"Est. {lab}",
+                    color=color_map.get(lab), linewidth=linewidth, alpha=alpha)
+        ax.set_xlabel("Tiempo (horas)")
+        ax.set_ylabel(f"Δ{keyW} (m s$^{{-1}}$)")
+        title = f"ΔW (bahía − sin bahía) • {scenario}"
+        if depth is not None:
+            title += f" • {depth_tag}"
+        if titulo_suffix:
+            title += f"\n{titulo_suffix}"
+        ax.set_title(title)
+        if tlim is not None:
+            ax.set_xlim(*tlim)
+        ax.grid(True)
+        ax.legend()
+        fig.tight_layout()
+        if save_fig:
+            p = save_dir / f"{scenario}_W_{depth_tag}_series_estaciones.png"
+            fig.savefig(p, dpi=dpi)
+            print(f"[OK] {p}")
+        if show_fig:
+            plt.show()
+        out["series"] = fig
 
-    plt.xlabel("Tiempo (horas)")
-    plt.ylabel(f"Δ {keyW} (m s$^{{-1}}$)")
-    title = f"ΔW (bahía − sin bahía) • {scenario}"
-    if depth is not None:
-        title += f" • {int(round(depth))} m"
-    if titulo_suffix:
-        title += f"\n{titulo_suffix}"
-    plt.title(title)
-    plt.grid(True)
-    plt.legend()
-    plt.tight_layout()
-    plt.show()
+    # ── Espectro ─────────────────────────────────────────────────────────
+    if "espectro" in which:
+        fig, ax = plt.subplots(figsize=figsize)
+        ax.set_yscale("log", base=10)
+        for lab in estaciones_orden:
+            f_cph = despec[f"{lab}_freq_cph"]
+            PSD   = despec[f"{lab}_PSD_{keyW}"]
+            ax.plot(f_cph, PSD, label=f"Est. {lab}",
+                    color=color_map.get(lab), linewidth=linewidth, alpha=alpha)
+        ax.axvline(seiche_freq_cph, color="k",    ls="--", lw=0.8, label="f seiche")
+        ax.axvline(coriolis_f,      color="gray",  ls="--", lw=0.8, label="f Coriolis")
+        ax.set_xlim(*xlim_cph)
+        ax.set_ylim(*ylim_psd)
+        ax.set_xlabel("Frecuencia (ciclos/hora)")
+        ax.set_ylabel(f"PSD($\\Delta${keyW}) [m$^2$ s$^{-2}$ cph$^{-1}$]")
+        ax.set_title(f"Espectro Δ{keyW} • {scenario}" +
+                     (f" • {depth_tag}" if depth is not None else ""))
+        ax.grid(True, which="both", ls=":")
+        ax.legend()
+        fig.tight_layout()
+        if save_fig:
+            p = save_dir / f"{scenario}_W_{depth_tag}_espectro_estaciones.png"
+            fig.savefig(p, dpi=dpi)
+            print(f"[OK] {p}")
+        if show_fig:
+            plt.show()
+        out["espectro"] = fig
 
-    # Espectro
-    plt.figure(figsize=(7,5))
-    plt.yscale("log", base=10)
-    for lab in estaciones_orden:
-        f_cph = despec[f"{lab}_freq_cph"]
-        PSD   = despec[f"{lab}_PSD_{keyW}"]
-        plt.plot(f_cph, PSD, label=f"Estación {lab}", color=color_map.get(lab, None))
-
-    plt.axvline(seiche_freq_cph, color='k', linestyle='--', linewidth=0.7, label='f seiche')
-    plt.axvline(coriolis_f, color='gray', linestyle='--', linewidth=0.7, label='f Coriolis')
-    plt.xlim(*xlim_cph)
-    plt.ylim(*ylim_psd)
-    plt.xlabel("Frecuencia (ciclos/hora)")
-    plt.ylabel(f"PSD [{keyW}^2/cph]")
-    plt.title(f"Espectro Δ{keyW} • {scenario}")
-    plt.grid(True, which="both", ls=':')
-    plt.legend()
-    plt.tight_layout()
-    plt.show()
+    return out
 
 # ─────────────────────────────────────────────────────────────
 # 2) Comparar escenarios en una estación (W a una profundidad)
@@ -764,7 +953,7 @@ def comparar_escenarios_W_en_estacion(
     plt.xlim(*xlim_cph)
     plt.ylim(*ylim_psd)
     plt.xlabel("Frecuencia (ciclos/hora)")
-    plt.ylabel(f"PSD [{keyW}^2/cph]")
+    plt.ylabel(f"PSD($\\Delta${keyW}) [m$^2$ s$^{{-2}}$ cph$^{{-1}}$]")
     plt.title(f"Comparación de espectros • Estación {estacion_label}")
     plt.grid(True, which="both", ls=':')
     plt.legend(title="Escenario")
@@ -773,358 +962,360 @@ def comparar_escenarios_W_en_estacion(
 
 # ─────────────────────────────────────────────────────────────
 # 2b) Comparar escenarios en TODAS las estaciones (W a una profundidad)
-#     • Color = estación
-#     • Estilo de línea = escenario
+#     • Color = estación  •  Estilo de línea = escenario
 # ─────────────────────────────────────────────────────────────
 def comparar_escenarios_W_en_todas_estaciones(
     escenarios_npz: dict,
-    # dict esperada:
-    # {
-    #   "linear": {"series":".../linear_W_W110m_series.npz", "espectros":".../linear_W_W110m_espectros.npz"},
-    #   "2layer": {"series":".../2layer_W_W110m_series.npz", "espectros":".../2layer_W_W110m_espectros.npz"},
-    #   ...
-    # }
-    estaciones_orden: list | None = None,   # p.ej. ["Seiche","A","B","C"]; si None, se detectan
+    estaciones_orden: list | None = None,
     seiche_freq_cph: float = 0.303356,
-    coriolis_f: float = 0.04,               # cph para lat ~ 41.5°N (ajústalo)
-    xlim_cph=(0, 0.8),
-    ylim_psd=(1e-13, 1e-7),
-    scenario_linestyles: dict | None = None,  # p.ej. {"linear":"-","2layer":"--","realistic":":"}
-    titulo_suffix: str | None = None
-):
+    coriolis_f: float = 0.04,
+    xlim_cph: tuple = (0, 0.8),
+    ylim_psd: tuple = (1e-13, 1e-7),
+    tlim: tuple | None = None,
+    which: tuple = ("series", "espectro"),
+    scenario_linestyles: dict | None = None,
+    titulo_suffix: str | None = None,
+    figsize: tuple = (7, 5),
+    figsize_panel: tuple = (7, 3),
+    linewidth: float = 1.4,
+    alpha: float = 1.0,
+    panel_layout: bool = False,
+    save_fig: bool = False,
+    show_fig: bool = True,
+    save_dir: str | Path = "./figs",
+    dpi: int = 150,
+) -> dict:
     """
-    Compara ΔW (bahía − sin bahía) a una profundidad (implícita en los archivos)
-    entre varios escenarios, para TODAS las estaciones.
-    Genera por estación:
-      - Serie temporal (mismo color por estación, distinto estilo por escenario)
-      - Espectro (ídem)
-    """
-    # --- Estilos de línea por escenario (si no dan uno, usa un set por defecto) ---
-    if scenario_linestyles is None:
-        scenario_linestyles = {
-            "linear": "-",
-            "2layer": "--",
-            "realistic": ":",
-            "barotropic": "-.",
-        }
+    Compara ΔW entre escenarios para TODAS las estaciones.
 
-    # --- Carga primer meta para fijar profundidad y clave de W ---
+    Convención visual: color = estación, estilo de línea = escenario.
+
+    Modos
+    -----
+    ``panel_layout=False`` (default)
+        Una figura separada por estación para cada tipo (serie / espectro).
+        Retorna ``{estacion: {"series": Fig, "espectro": Fig}}``.
+
+    ``panel_layout=True``
+        Una única figura con N filas (una por estación) y 2 columnas:
+        columna izquierda = series temporales, columna derecha = espectros.
+        Retorna ``{"panel": Fig}``.
+    """
+    _ls = scenario_linestyles or {
+        "linear": "-", "2layer": "--", "realistic": ":", "barotropic": "-.",
+    }
+
+    # ── Cargar referencia y validar ──────────────────────────────────────
     first_key = next(iter(escenarios_npz))
-    d0 = np.load(escenarios_npz[first_key]["series"], allow_pickle=False)
+    d0    = np.load(escenarios_npz[first_key]["series"], allow_pickle=True)
     meta0 = json.loads(str(d0["meta_json"]))
-    keyW  = _keyW_from_meta(meta0)          # p.ej. "W110m"
+    keyW  = _keyW_from_meta(meta0)
     depth = meta0.get("depth_m", None)
+    _verificar_consistencia_keyW(escenarios_npz, keyW)
 
-    # --- Verifica consistencia de profundidad en todos los escenarios ---
-    for scen, paths in escenarios_npz.items():
-        dm = np.load(paths["series"], allow_pickle=False)
-        meta = json.loads(str(dm["meta_json"]))
-        if _keyW_from_meta(meta) != keyW:
-            raise ValueError(
-                f"Profundidad inconsistente: {paths['series']} tiene {_keyW_from_meta(meta)}, esperado {keyW}."
+    estaciones = estaciones_orden if estaciones_orden else _detectar_estaciones(d0, keyW)
+    color_map  = _build_color_map(meta0.get("stations", []), estaciones)
+
+    # ── Cargar todos los datos en una sola pasada ────────────────────────
+    data_series, data_spec, scenarios_order = _cargar_datos_W(
+        escenarios_npz, estaciones, keyW
+    )
+
+    depth_tag = f"{int(round(depth))}m" if depth is not None else "Xm"
+    psd_ylabel = f"PSD($\\Delta${keyW}) [m$^2$ s$^{{-2}}$ cph$^{{-1}}$]"
+    save_dir   = Path(save_dir)
+    save_dir.mkdir(parents=True, exist_ok=True)
+    out: dict  = {}
+
+    # ════════════════════════════════════════════════════════════════════
+    # MODO PANEL: una figura, N filas × 2 columnas
+    # ════════════════════════════════════════════════════════════════════
+    if panel_layout:
+        nrows  = len(estaciones)
+        fw     = figsize_panel[0] * 2 + 0.5
+        fh     = figsize_panel[1] * nrows
+        fig, axes = plt.subplots(
+            nrows=nrows, ncols=2,
+            figsize=(fw, fh),
+            gridspec_kw={"wspace": 0.35, "hspace": 0.18},
+        )
+        if nrows == 1:
+            axes = axes[np.newaxis, :]   # asegurar 2D
+
+        for row, estacion_label in enumerate(estaciones):
+            col  = color_map.get(estacion_label)
+            s_data = [(sn, t, dw) for lab, sn, t, dw in data_series if lab == estacion_label]
+            e_data = [(sn, f, p)  for lab, sn, f, p  in data_spec   if lab == estacion_label]
+
+            ax_s = axes[row, 0]
+            ax_e = axes[row, 1]
+
+            # ── Serie temporal ────────────────────────────────────────
+            for scen_name, t_h, dW in s_data:
+                ax_s.plot(t_h, dW, label=scen_name,
+                          linestyle=_ls.get(scen_name, "-"),
+                          color=col, linewidth=linewidth, alpha=alpha)
+            if tlim is not None:
+                ax_s.set_xlim(*tlim)
+            ax_s.grid(True, ls=":")
+            ax_s.set_ylabel(
+                f"Est. {estacion_label}\n"
+                f"$\\Delta${keyW} (m s$^{{-1}}$)",
+                color=col, fontsize=9,
             )
+            ax_s.tick_params(axis="y", labelcolor=col)
+            if row < nrows - 1:
+                ax_s.tick_params(labelbottom=False)
+            else:
+                ax_s.set_xlabel("Tiempo (horas)")
 
-    # --- Detecta lista de estaciones si no se provee ---
-    if estaciones_orden is None:
-        keys = d0.files
-        labels = set()
-        pat1 = re.compile(r"^(?P<label>.+?)_t_horas$")
-        pat2 = re.compile(rf"^(?P<label>.+?)_{re.escape(keyW)}$")
-        for k in keys:
-            m1 = pat1.match(k)
-            m2 = pat2.match(k)
-            if m1: labels.add(m1.group("label"))
-            if m2: labels.add(m2.group("label"))
-        labels = sorted(labels)
-        if "Seiche" in labels:
-            labels.insert(0, labels.pop(labels.index("Seiche")))
-        estaciones = labels
-    else:
-        estaciones = list(estaciones_orden)
+            # ── Espectro ──────────────────────────────────────────────
+            ax_e.set_yscale("log", base=10)
+            for scen_name, f_cph, PSD in e_data:
+                ax_e.plot(f_cph, PSD, label=scen_name,
+                          linestyle=_ls.get(scen_name, "-"),
+                          color=col, linewidth=linewidth, alpha=alpha)
+            ax_e.axvline(seiche_freq_cph, color="k",   ls="--", lw=0.7)
+            ax_e.axvline(coriolis_f,      color="gray", ls="--", lw=0.7)
+            ax_e.set_xlim(*xlim_cph)
+            ax_e.set_ylim(*ylim_psd)
+            ax_e.grid(True, which="both", ls=":")
+            ax_e.set_ylabel(psd_ylabel, fontsize=8)
+            if row < nrows - 1:
+                ax_e.tick_params(labelbottom=False)
+            else:
+                ax_e.set_xlabel("Frecuencia (ciclos/hora)")
 
-    # --- Mapa de color por estación ---
-    # 1) Intenta leer de meta["stations"] (si existe una lista con {"label","color"})
-    stations_meta = meta0.get("stations", [])
-    color_map = {}
-    for st in stations_meta:
-        lab = st.get("label")
-        col = st.get("color")
-        if lab is not None:
-            color_map[lab] = col if col not in (None, "", "None") else None
+        # ── Títulos de columna ────────────────────────────────────────
+        axes[0, 0].set_title(
+            f"ΔW(t) — comparación de escenarios • {depth_tag}" +
+            (f"\n{titulo_suffix}" if titulo_suffix else ""),
+            fontsize=10,
+        )
+        axes[0, 1].set_title(
+            f"PSD(ΔW) — comparación de escenarios • {depth_tag}" +
+            (f"\n{titulo_suffix}" if titulo_suffix else ""),
+            fontsize=10,
+        )
 
-    # 2) Fallback: asigna colores estables con tab10 por orden alfabético
-    #    SOLO a estaciones que no tengan color definido.
-    cmap = plt.get_cmap("tab10")
-    for i, lab in enumerate(sorted(estaciones)):
-        if color_map.get(lab) in (None, "", "None"):
-            color_map[lab] = cmap(i % 10)
+        # ── Leyenda de escenarios (una por columna) ───────────────────
+        scen_handles, _ = _make_legend_handles(
+            scenarios_order, estaciones, color_map, _ls, linewidth
+        )
+        for ax_leg in (axes[0, 0], axes[0, 1]):
+            ax_leg.legend(handles=scen_handles, title="Escenario",
+                          fontsize=8, title_fontsize=8,
+                          loc="upper right", framealpha=0.8)
 
-    # --- Itera por estación y grafica ---
+        fig.tight_layout()
+        if save_fig:
+            p = save_dir / f"comp_W_{depth_tag}_panel_layout.png"
+            fig.savefig(p, dpi=dpi)
+            print(f"[OK] {p}")
+        if show_fig:
+            plt.show()
+        out["panel"] = fig
+        return out
+
+    # ════════════════════════════════════════════════════════════════════
+    # MODO CLÁSICO: figura separada por estación
+    # ════════════════════════════════════════════════════════════════════
     for estacion_label in estaciones:
-        series_data = []
-        espec_data  = []
+        s_data = [(sn, t, dw) for lab, sn, t, dw  in data_series if lab == estacion_label]
+        e_data = [(sn, f, p)  for lab, sn, f, p   in data_spec   if lab == estacion_label]
+        out[estacion_label] = {}
 
-        # Recoge datos de todos los escenarios para ESTA estación
-        for scen, paths in escenarios_npz.items():
-            dser = np.load(paths["series"], allow_pickle=False)
-            desp = np.load(paths["espectros"], allow_pickle=False)
-            meta = json.loads(str(dser["meta_json"]))
-            scen_name = meta.get("scenario", scen)
+        if "series" in which:
+            fig, ax = plt.subplots(figsize=figsize)
+            for scen_name, t_h, dW in s_data:
+                ax.plot(t_h, dW, label=scen_name,
+                        linestyle=_ls.get(scen_name, "-"),
+                        color=color_map.get(estacion_label),
+                        linewidth=linewidth, alpha=alpha)
+            ax.set_xlabel("Tiempo (horas)")
+            ax.set_ylabel(f"$\\Delta${keyW} (m s$^{{-1}}$)")
+            title = f"Comparación de escenarios • Est. {estacion_label}"
+            if depth is not None:
+                title += f" • {depth_tag}"
+            if titulo_suffix:
+                title += f"\n{titulo_suffix}"
+            ax.set_title(title)
+            if tlim is not None:
+                ax.set_xlim(*tlim)
+            ax.grid(True)
+            ax.legend(title="Escenario")
+            fig.tight_layout()
+            if save_fig:
+                p = save_dir / f"comp_W_{depth_tag}_series_est{estacion_label}.png"
+                fig.savefig(p, dpi=dpi)
+                print(f"[OK] {p}")
+            if show_fig:
+                plt.show()
+            out[estacion_label]["series"] = fig
 
-            # Serie temporal
-            try:
-                t_h = dser[f"{estacion_label}_t_horas"]
-                dW  = dser[f"{estacion_label}_{keyW}"]
-            except KeyError:
-                raise KeyError(
-                    f"{paths['series']} no tiene claves para la estación '{estacion_label}' ({keyW})."
-                )
+        if "espectro" in which:
+            fig, ax = plt.subplots(figsize=figsize)
+            ax.set_yscale("log", base=10)
+            for scen_name, f_cph, PSD in e_data:
+                ax.plot(f_cph, PSD, label=scen_name,
+                        linestyle=_ls.get(scen_name, "-"),
+                        color=color_map.get(estacion_label),
+                        linewidth=linewidth, alpha=alpha)
+            ax.axvline(seiche_freq_cph, color="k",   ls="--", lw=0.8, label="f seiche")
+            ax.axvline(coriolis_f,      color="gray", ls="--", lw=0.8, label="f Coriolis")
+            ax.set_xlim(*xlim_cph)
+            ax.set_ylim(*ylim_psd)
+            ax.set_xlabel("Frecuencia (ciclos/hora)")
+            ax.set_ylabel(psd_ylabel)
+            ax.set_title(f"Comparación de espectros • Est. {estacion_label}" +
+                         (f" • {depth_tag}" if depth is not None else ""))
+            ax.grid(True, which="both", ls=":")
+            ax.legend(title="Escenario")
+            fig.tight_layout()
+            if save_fig:
+                p = save_dir / f"comp_W_{depth_tag}_espectro_est{estacion_label}.png"
+                fig.savefig(p, dpi=dpi)
+                print(f"[OK] {p}")
+            if show_fig:
+                plt.show()
+            out[estacion_label]["espectro"] = fig
 
-            # Espectro
-            try:
-                f_cph = desp[f"{estacion_label}_freq_cph"]
-                PSD   = desp[f"{estacion_label}_PSD_{keyW}"]
-            except KeyError:
-                raise KeyError(
-                    f"{paths['espectros']} no tiene claves espectrales para '{estacion_label}' ({keyW})."
-                )
-
-            series_data.append((scen_name, t_h, dW))
-            espec_data.append((scen_name, f_cph, PSD))
-
-        # === Serie temporal ===
-        plt.figure(figsize=(7, 5))
-        for scen_name, t_h, dW in series_data:
-            plt.plot(
-                t_h, dW,
-                label=scen_name,
-                linestyle=scenario_linestyles.get(scen_name, "-"),
-                color=color_map.get(estacion_label, None)  # color fijo por estación
-            )
-        plt.xlabel("Tiempo (horas)")
-        plt.ylabel(f"Δ {keyW} (m s$^{{-1}}$)")
-        title = f"Comparación de escenarios • Estación {estacion_label}"
-        if depth is not None:
-            title += f" • {int(round(depth))} m"
-        if titulo_suffix:
-            title += f"\n{titulo_suffix}"
-        plt.title(title)
-        plt.grid(True)
-        plt.legend(title="Escenario")
-        plt.tight_layout()
-        plt.show()
-
-        # === Espectro ===
-        plt.figure(figsize=(7, 5))
-        plt.yscale("log", base=10)
-        for scen_name, f_cph, PSD in espec_data:
-            plt.plot(
-                f_cph, PSD,
-                label=scen_name,
-                linestyle=scenario_linestyles.get(scen_name, "-"),
-                color=color_map.get(estacion_label, None)  # color fijo por estación
-            )
-        plt.axvline(seiche_freq_cph, color='k', linestyle='--', linewidth=0.7, label='f seiche')
-        plt.axvline(coriolis_f,      color='gray', linestyle='--', linewidth=0.7, label='f Coriolis')
-        plt.xlim(*xlim_cph)
-        plt.ylim(*ylim_psd)
-        plt.xlabel("Frecuencia (ciclos/hora)")
-        plt.ylabel(f"PSD [{keyW}^2/cph]")
-        plt.title(f"Comparación de espectros • Estación {estacion_label}")
-        plt.grid(True, which="both", ls=':')
-        plt.legend(title="Escenario")
-        plt.tight_layout()
-        plt.show()
+    return out
 
 
 # ─────────────────────────────────────────────────────────────
 # 2c) Escenarios combinados en una sola figura por tipo (todas las estaciones)
-#     — Colores = estaciones; estilo de línea = escenarios
+#     — Colores = estaciones;  estilo de línea = escenarios
 # ─────────────────────────────────────────────────────────────
 def comparar_escenarios_W_en_todas_estaciones_combinado(
     escenarios_npz: dict,
-    # dict:
-    # {
-    #   "linear": {"series":".../linear_W_W110m_series.npz", "espectros":".../linear_W_W110m_espectros.npz"},
-    #   "2layer": {"series":".../2layer_W_W110m_series.npz", "espectros":".../2layer_W_W110m_espectros.npz"},
-    #   ...
-    # }
-    estaciones_orden: list | None = None,   # p.ej. ["Seiche","A","B","C"]; si None, se detectan
+    estaciones_orden: list | None = None,
     seiche_freq_cph: float = 0.303356,
-    coriolis_f: float = 0.04,               # cph aprox; ajústalo a tu latitud
-    xlim_cph=(0, 0.8),
-    ylim_psd=(1e-13, 1e-7),
-    scenario_linestyles: dict | None = None,  # {"linear":"-","2layer":"--","realistic":":","barotropic":"-."}
+    coriolis_f: float = 0.04,
+    xlim_cph: tuple = (0, 0.8),
+    ylim_psd: tuple = (1e-13, 1e-7),
+    tlim: tuple | None = None,
+    which: tuple = ("series", "espectro"),
+    scenario_linestyles: dict | None = None,
     titulo_suffix: str | None = None,
     alpha: float = 0.95,
-    linewidth: float = 1.6
-):
+    linewidth: float = 1.6,
+    figsize: tuple = (9, 6),
+    save_fig: bool = False,
+    show_fig: bool = True,
+    save_dir: str | Path = "./figs",
+    dpi: int = 150,
+) -> dict:
     """
-    Genera dos figuras totales:
-      (1) Serie temporal ΔW(t) combinando todas las estaciones.
-      (2) Espectros PSD(f) combinando todas las estaciones.
-    Convención visual:
-      - Color = estación (consistente entre escenarios).
-      - Estilo de línea = escenario (consistente entre estaciones).
-    Hace dos leyendas: una para escenarios (estilos) y otra para estaciones (colores).
-    """
-    # --- estilos por escenario (por defecto) ---
-    if scenario_linestyles is None:
-        scenario_linestyles = {
-            "linear": "-",
-            "2layer": "--",
-            "realistic": ":",
-            "barotropic": "-."
-        }
+    Genera hasta dos figuras combinadas (una por tipo):
 
-    # --- NPZ de referencia para determinar keyW/depth y extraer estaciones ---
+    * ``"series"``  — ΔW(t) de todas las estaciones y escenarios.
+    * ``"espectro"`` — PSD(f) ídem.
+
+    Convención visual: color = estación, estilo de línea = escenario.
+    Dos leyendas por figura: una para escenarios (estilos) y otra para
+    estaciones (colores).
+
+    Retorna
+    -------
+    dict con claves ``"series"`` y/o ``"espectro"`` apuntando a los objetos Figure.
+    """
+    _ls = scenario_linestyles or {
+        "linear": "-", "2layer": "--", "realistic": ":", "barotropic": "-.",
+    }
+
+    # ── Referencia y validación ──────────────────────────────────────────
     first_key = next(iter(escenarios_npz))
-    d0 = np.load(escenarios_npz[first_key]["series"], allow_pickle=False)
+    d0    = np.load(escenarios_npz[first_key]["series"], allow_pickle=True)
     meta0 = json.loads(str(d0["meta_json"]))
     keyW  = _keyW_from_meta(meta0)
     depth = meta0.get("depth_m", None)
+    _verificar_consistencia_keyW(escenarios_npz, keyW)
 
-    # Verificar consistencia de profundidad en todos los escenarios
-    for scen, paths in escenarios_npz.items():
-        dm = np.load(paths["series"], allow_pickle=False)
-        meta = json.loads(str(dm["meta_json"]))
-        if _keyW_from_meta(meta) != keyW:
-            raise ValueError(f"Profundidad inconsistente: {paths['series']} tiene {_keyW_from_meta(meta)}, esperado {keyW}.")
+    estaciones = estaciones_orden if estaciones_orden else _detectar_estaciones(d0, keyW)
+    color_map  = _build_color_map(meta0.get("stations", []), estaciones)
 
-    # --- Detectar estaciones si no se indicó orden ---
-    if estaciones_orden is None:
-        keys = d0.files
-        labels = set()
-        pat1 = re.compile(r"^(?P<label>.+?)_t_horas$")
-        pat2 = re.compile(rf"^(?P<label>.+?)_{re.escape(keyW)}$")
-        for k in keys:
-            m1 = pat1.match(k)
-            m2 = pat2.match(k)
-            if m1: labels.add(m1.group("label"))
-            if m2: labels.add(m2.group("label"))
-        labels = list(labels)
-        labels.sort()
-        if "Seiche" in labels:
-            labels.insert(0, labels.pop(labels.index("Seiche")))
-        estaciones = labels
-    else:
-        estaciones = list(estaciones_orden)
+    # ── Carga única de datos ─────────────────────────────────────────────
+    data_series, data_spec, scenarios_order = _cargar_datos_W(
+        escenarios_npz, estaciones, keyW
+    )
 
-    # --- Colores por estación (si vienen en meta['stations'], usarlos; si no, fallback a tab20) ---
-    stations_meta = meta0.get("stations", [])
-    # Construir mapa color por label si existe en meta; de lo contrario, usar colormap
-    color_map = {}
-    if stations_meta and isinstance(stations_meta, (list, tuple)):
-        for st in stations_meta:
-            lab = st.get("label")
-            col = st.get("color")
-            if lab: color_map[lab] = col
-    # fallback para estaciones sin color definido
-    cmap = plt.get_cmap("tab20")
-    for i, lab in enumerate(estaciones):
-        if color_map.get(lab) in (None, "", "None"):
-            color_map[lab] = cmap(i % 20)
+    depth_tag = f"{int(round(depth))}m" if depth is not None else "Xm"
+    save_dir  = Path(save_dir)
+    save_dir.mkdir(parents=True, exist_ok=True)
+    out: dict = {}
 
-    # --- Recolectar datos por (escenario, estación) ---
-    # asumimos que ΔW(t) y PSD(f) ya vienen alineados por el proceso previo (misma malla temporal/frecuencial por escenario)
-    data_series = []  # (estacion_label, scen_name, t_h, dW)
-    data_spec   = []  # (estacion_label, scen_name, f_cph, PSD)
-    scenarios_order = []  # preserva orden de iteración
-
-    for scen, paths in escenarios_npz.items():
-        scenarios_order.append(scen)
-        dser = np.load(paths["series"], allow_pickle=False)
-        desp = np.load(paths["espectros"], allow_pickle=False)
-        meta = json.loads(str(dser["meta_json"]))
-        scen_name = meta.get("scenario", scen)
-
-        for lab in estaciones:
-            try:
-                t_h = dser[f"{lab}_t_horas"]
-                dW  = dser[f"{lab}_{keyW}"]
-            except KeyError:
-                raise KeyError(f"{paths['series']} no tiene claves para la estación '{lab}' ({keyW}).")
-
-            try:
-                f_cph = desp[f"{lab}_freq_cph"]
-                PSD   = desp[f"{lab}_PSD_{keyW}"]
-            except KeyError:
-                raise KeyError(f"{paths['espectros']} no tiene claves espectrales para '{lab}' ({keyW}).")
-
-            data_series.append((lab, scen_name, t_h, dW))
-            data_spec.append((lab, scen_name, f_cph, PSD))
-
-    # ============== FIGURA 1: Series temporales combinadas ==============
-    fig1, ax1 = plt.subplots(figsize=(9, 6))
-    for lab, scen_name, t_h, dW in data_series:
-        ax1.plot(
-            t_h, dW,
-            color=color_map.get(lab),
-            linestyle=scenario_linestyles.get(scen_name, "-"),
-            linewidth=linewidth,
-            alpha=alpha
+    # ── Helper interno para añadir las dos leyendas ──────────────────────
+    def _add_legends(ax):
+        sh, sth = _make_legend_handles(
+            scenarios_order, estaciones, color_map, _ls, linewidth
         )
+        leg_sc  = ax.legend(handles=sh,  title="Escenarios", loc="upper left",  frameon=True)
+        ax.legend(handles=sth, title="Estaciones", loc="upper right", frameon=True)
+        ax.add_artist(leg_sc)  # conservar ambas
 
-    ax1.set_xlabel("Tiempo (horas)")
-    ax1.set_ylabel(f"Δ {keyW} (m s$^{{-1}}$)")
-    title1 = f"Δ{keyW}(t) — Todas las estaciones"
-    if depth is not None:
-        title1 += f" • {int(round(depth))} m"
-    if titulo_suffix:
-        title1 += f"\n{titulo_suffix}"
-    ax1.set_title(title1)
-    ax1.grid(True, which="both", ls=":")
+    # ============== FIGURA 1: Series temporales ==========================
+    if "series" in which:
+        fig1, ax1 = plt.subplots(figsize=figsize)
+        for lab, scen_name, t_h, dW in data_series:
+            ax1.plot(t_h, dW,
+                     color=color_map.get(lab),
+                     linestyle=_ls.get(scen_name, "-"),
+                     linewidth=linewidth, alpha=alpha)
+        ax1.set_xlabel("Tiempo (horas)")
+        ax1.set_ylabel(f"Δ{keyW} (m s$^{{-1}}$)")
+        title1 = f"Δ{keyW}(t) — Todas las estaciones"
+        if depth is not None:
+            title1 += f" • {depth_tag}"
+        if titulo_suffix:
+            title1 += f"\n{titulo_suffix}"
+        ax1.set_title(title1)
+        if tlim is not None:
+            ax1.set_xlim(*tlim)
+        ax1.grid(True, which="both", ls=":")
+        _add_legends(ax1)
+        fig1.tight_layout()
+        if save_fig:
+            p = save_dir / f"comp_W_{depth_tag}_series_combinado.png"
+            fig1.savefig(p, dpi=dpi)
+            print(f"[OK] {p}")
+        if show_fig:
+            plt.show()
+        out["series"] = fig1
 
-    # Leyenda de escenarios (estilos)
-    scen_handles = [Line2D([0], [0], color="k",
-                           linestyle=scenario_linestyles.get(s, "-"),
-                           linewidth=linewidth, label=s)
-                    for s in scenarios_order]
-    leg1 = ax1.legend(handles=scen_handles, title="Escenarios", loc="upper left", frameon=True)
+    # ============== FIGURA 2: Espectros ==================================
+    if "espectro" in which:
+        fig2, ax2 = plt.subplots(figsize=figsize)
+        ax2.set_yscale("log", base=10)
+        for lab, scen_name, f_cph, PSD in data_spec:
+            ax2.plot(f_cph, PSD,
+                     color=color_map.get(lab),
+                     linestyle=_ls.get(scen_name, "-"),
+                     linewidth=linewidth, alpha=alpha)
+        ax2.axvline(seiche_freq_cph, color="k",   ls="--", lw=0.9, label="f seiche")
+        ax2.axvline(coriolis_f,      color="gray", ls="--", lw=0.9, label="f Coriolis")
+        ax2.set_xlim(*xlim_cph)
+        ax2.set_ylim(*ylim_psd)
+        ax2.set_xlabel("Frecuencia (ciclos/hora)")
+        ax2.set_ylabel(f"PSD($\\Delta${keyW}) [m$^2$ s$^{{-2}}$ cph$^{{-1}}$]")
+        title2 = f"PSD(Δ{keyW}) — Todas las estaciones"
+        if depth is not None:
+            title2 += f" • {depth_tag}"
+        if titulo_suffix:
+            title2 += f"\n{titulo_suffix}"
+        ax2.set_title(title2)
+        ax2.grid(True, which="both", ls=":")
+        _add_legends(ax2)
+        fig2.tight_layout()
+        if save_fig:
+            p = save_dir / f"comp_W_{depth_tag}_espectro_combinado.png"
+            fig2.savefig(p, dpi=dpi)
+            print(f"[OK] {p}")
+        if show_fig:
+            plt.show()
+        out["espectro"] = fig2
 
-    # Leyenda de estaciones (colores)
-    stn_handles = [Line2D([0], [0], color=color_map[lab], linestyle="-",
-                          linewidth=linewidth, label=lab)
-                   for lab in estaciones]
-    leg2 = ax1.legend(handles=stn_handles, title="Estaciones", loc="upper right", frameon=True)
-    ax1.add_artist(leg1)  # conservar la primera
-
-    plt.tight_layout()
-    plt.show()
-
-    # ============== FIGURA 2: Espectros combinados ==============
-    fig2, ax2 = plt.subplots(figsize=(9, 6))
-    ax2.set_yscale("log", base=10)
-    for lab, scen_name, f_cph, PSD in data_spec:
-        ax2.plot(
-            f_cph, PSD,
-            color=color_map.get(lab),
-            linestyle=scenario_linestyles.get(scen_name, "-"),
-            linewidth=linewidth,
-            alpha=alpha
-        )
-
-    ax2.axvline(seiche_freq_cph, color='k', linestyle='--', linewidth=0.9, label='f seiche')
-    ax2.axvline(coriolis_f,     color='gray', linestyle='--', linewidth=0.9, label='f Coriolis')
-    ax2.set_xlim(*xlim_cph)
-    ax2.set_ylim(*ylim_psd)
-    ax2.set_xlabel("Frecuencia (ciclos/hora)")
-    ax2.set_ylabel(f"PSD [{keyW}^2/cph]")
-    title2 = f"PSD(Δ{keyW}) — Todas las estaciones"
-    if depth is not None:
-        title2 += f" • {int(round(depth))} m"
-    if titulo_suffix:
-        title2 += f"\n{titulo_suffix}"
-    ax2.set_title(title2)
-    ax2.grid(True, which="both", ls=':')
-
-    # Leyendas (mismo esquema que arriba)
-    leg1 = ax2.legend(handles=scen_handles, title="Escenarios", loc="upper left", frameon=True)
-    leg2 = ax2.legend(handles=stn_handles,   title="Estaciones", loc="upper right", frameon=True)
-    ax2.add_artist(leg1)
-
-    plt.tight_layout()
-    plt.show()
+    return out
 
 
 # Asumo que ya tienes estas funciones en tu módulo:
@@ -1645,6 +1836,7 @@ def guardar_zoom_2d_npz(
     depth_m: float | None = 110.0, # para 3D
     prefer_RF: bool = False,
     subtract: bool = True,
+    source: str = "diff",          # "diff" (bahía−sin), "bay", "nobay"
     tmin_horas: float = 0.0,
     save_dir: Path = Path("./npz_out"),
     stage_patterns = ("state.0000000000.t*.nc", "state.0000007200.t*.nc"),
@@ -1652,6 +1844,8 @@ def guardar_zoom_2d_npz(
     X_sym: int = 150,
     Y_cut: int = 420
 ):
+    if source not in ("diff", "bay", "nobay"):
+        raise ValueError("source debe ser 'diff' | 'bay' | 'nobay'.")
     save_dir.mkdir(parents=True, exist_ok=True)
 
     # Abre grid una sola vez (y ciérralo al final)
@@ -1754,8 +1948,13 @@ def guardar_zoom_2d_npz(
             if Fb.shape[0] != tb.shape[0] or Fn.shape[0] != tn.shape[0]:
                 raise ValueError("Longitudes tiempo/serie no coinciden en una etapa.")
 
-            # diferencia o directo
-            Dk = Fb - Fn if subtract else Fb
+            # diferencia o caso individual
+            if source == "bay":
+                Dk = Fb
+            elif source == "nobay":
+                Dk = Fn
+            else:  # "diff"
+                Dk = Fb - Fn if subtract else Fb
 
             # append, pero evitando duplicar el primer sample si coincide con el último
             if t_list:
@@ -1784,12 +1983,14 @@ def guardar_zoom_2d_npz(
     D = D_full[idx0:, :, :].astype(np.float32)
 
     keyz = f"z{int(round(depth_m))}m" if (var_rank == 4 and depth_m is not None) else "sfc"
-    out_path = save_dir / f"{scenario_label}_{varname}_zoom_{keyz}.npz"
+    src_suffix = "" if source == "diff" else f"_{source}"
+    out_path = save_dir / f"{scenario_label}_{varname}_zoom_{keyz}{src_suffix}.npz"
 
     meta = {
         "scenario": scenario_label,
         "var": varname,
         "subtract": bool(subtract),
+        "source": source,
         "depth_m": float(depth_m) if (var_rank == 4 and depth_m is not None) else None,
         "prefer_RF": bool(prefer_RF),
         "k_index": int(need_level) if need_level is not None else None,
@@ -1821,6 +2022,7 @@ def guardar_zoom_vel_unstagger_npz(
     varname: str = "U",          # "U"(T,Z,Y,Xp1)  o  "V"(T,Z,Yp1,X)
     depth_m: float = 110.0,
     subtract: bool = True,
+    source: str = "diff",        # "diff" (bahía−sin), "bay", "nobay"
     tmin_horas: float = 0.0,
     save_dir: Path = Path("./npz_out"),
     stage_patterns = ("state.0000000000.t*.nc", "state.0000007200.t*.nc"),
@@ -1845,6 +2047,8 @@ def guardar_zoom_vel_unstagger_npz(
     var = str(varname).upper()
     if var not in ("U", "V"):
         raise ValueError("varname debe ser 'U' o 'V'.")
+    if source not in ("diff", "bay", "nobay"):
+        raise ValueError("source debe ser 'diff' | 'bay' | 'nobay'.")
 
     save_dir = Path(save_dir)
     save_dir.mkdir(parents=True, exist_ok=True)
@@ -1975,7 +2179,12 @@ def guardar_zoom_vel_unstagger_npz(
                     Fb = 0.5 * (Fb_raw[:, :-1, :] + Fb_raw[:, 1:, :])
                     Fn = 0.5 * (Fn_raw[:, :-1, :] + Fn_raw[:, 1:, :])
 
-                Dk = Fb - Fn if subtract else Fb
+                if source == "bay":
+                    Dk = Fb
+                elif source == "nobay":
+                    Dk = Fn
+                else:  # "diff"
+                    Dk = Fb - Fn if subtract else Fb
 
                 # Drop duplicate first sample when stages overlap
                 if t_list and abs(tb[0] - t_list[-1][-1]) <= max(1e-9, 1e-4):
@@ -2003,14 +2212,16 @@ def guardar_zoom_vel_unstagger_npz(
     t_horas = (t_full[idx0:] / 3600.0).astype(np.float64)
     D       = D_full[idx0:].astype(np.float32)
 
-    keyz     = f"z{int(round(depth_m))}m"
-    out_path = save_dir / f"{scenario_label}_{var}_zoom_{keyz}.npz"
+    keyz       = f"z{int(round(depth_m))}m"
+    src_suffix = "" if source == "diff" else f"_{source}"
+    out_path   = save_dir / f"{scenario_label}_{var}_zoom_{keyz}{src_suffix}.npz"
 
     meta = {
         "scenario":       scenario_label,
         "var":            var,
         "unstagger":      True,
         "subtract":       bool(subtract),
+        "source":         source,
         "depth_m":        float(depth_m),
         "k_index":        int(k_level),
         "z_ref":          float(z_ref),
@@ -2218,7 +2429,7 @@ def graficar_temp_zoom_npz_norm_estacion_c(
     save_dir: str | Path = "./figs",
     dpi: int = 170,
     save_fig: bool = True,
-    show_fig: bool = False
+    show_fig: bool = False,
 ):
     """
     Genera figuras (una por NPZ) con paneles cada `step_frames` usando contourf.
@@ -2253,8 +2464,11 @@ def graficar_temp_zoom_npz_norm_estacion_c(
         scenario = str(meta.get("scenario", Path(npz_path).name.split("_")[0]))
         depth_txt = int(round(float(meta.get("depth_m", 110.0))))
 
-        # Base directa de animar_zoom_desde_npz_normalizado_estaciones():
-        # resolver grid_dir y estaciones visibles en el zoom por coordenada (XC/YC).
+        # Coordenadas en km para los ejes
+        Xz_km = Xz / 1e3
+        Yz_km = Yz / 1e3
+
+        # Resolver grid_dir y estaciones visibles en el zoom por coordenada (XC/YC).
         grid_dir = None
         if outdir_grid is not None:
             grid_dir = Path(outdir_grid)
@@ -2301,9 +2515,9 @@ def graficar_temp_zoom_npz_norm_estacion_c(
 
         st_norm = [s for s in stations_plot if s[2] == str(station_label_norm)]
         if st_norm:
-            xs, ys = float(st_norm[0][0]), float(st_norm[0][1])
-            ix = int(np.argmin(np.abs(Xz - xs)))
-            iy = int(np.argmin(np.abs(Yz - ys)))
+            xs_n, ys_n = float(st_norm[0][0]), float(st_norm[0][1])
+            ix = int(np.argmin(np.abs(Xz - xs_n)))
+            iy = int(np.argmin(np.abs(Yz - ys_n)))
         else:
             ix, iy = A.shape[2] // 2, A.shape[1] // 2
 
@@ -2311,6 +2525,10 @@ def graficar_temp_zoom_npz_norm_estacion_c(
         if not np.isfinite(norm_factor) or norm_factor <= 0.0:
             norm_factor = 1.0
         A_norm = A / norm_factor
+        print(
+            f"[{scenario}] Normalización est. {station_label_norm}  →  "
+            f"max|ΔTemp| = {norm_factor:.4e} °C"
+        )
 
         idxs = np.arange(0, A_norm.shape[0], step_frames, dtype=int)
         nplots = int(idxs.size)
@@ -2327,7 +2545,7 @@ def graficar_temp_zoom_npz_norm_estacion_c(
             ncols=ncols + 1,
             width_ratios=[1.0] * ncols + [0.05],
             wspace=0.15,
-            hspace=0.22
+            hspace=0.22,
         )
         axes = np.empty((nrows, ncols), dtype=object)
         caxes = np.empty((nrows,), dtype=object)
@@ -2335,14 +2553,29 @@ def graficar_temp_zoom_npz_norm_estacion_c(
         for rr in range(nrows):
             for cc in range(ncols):
                 share_ax = ax_ref if (ax_ref is not None and (sharex or sharey)) else None
-                ax = fig.add_subplot(gs[rr, cc], sharex=share_ax if sharex else None, sharey=share_ax if sharey else None)
+                ax = fig.add_subplot(
+                    gs[rr, cc],
+                    sharex=share_ax if sharex else None,
+                    sharey=share_ax if sharey else None,
+                )
                 axes[rr, cc] = ax
                 if ax_ref is None:
                     ax_ref = ax
             caxes[rr] = fig.add_subplot(gs[rr, -1])
+
         cmap = plt.get_cmap(cmap_name).copy()
         cmap.set_bad(land_color)
         lvls = np.linspace(-1.0, 1.0, int(levels))
+
+        # Rango visible (en km) para filtro de estaciones y límites de ejes
+        if xlim is not None:
+            xlo_vis, xhi_vis = float(xlim[0]) / 1e3, float(xlim[1]) / 1e3
+        else:
+            xlo_vis, xhi_vis = float(np.min(Xz_km)), float(np.max(Xz_km))
+        if ylim is not None:
+            ylo_vis, yhi_vis = float(ylim[0]) / 1e3, float(ylim[1]) / 1e3
+        else:
+            ylo_vis, yhi_vis = float(np.min(Yz_km)), float(np.max(Yz_km))
 
         row_mappables = [None] * nrows
         for k, tidx in enumerate(idxs):
@@ -2352,7 +2585,7 @@ def graficar_temp_zoom_npz_norm_estacion_c(
 
             Z = np.where(Mz, np.nan, A_norm[tidx])
             mappable = ax.contourf(
-                Xz, Yz, Z,
+                Xz_km, Yz_km, Z,
                 levels=lvls, cmap=cmap, vmin=-1.0, vmax=1.0, extend="both"
             )
             if row_mappables[r] is None:
@@ -2360,42 +2593,44 @@ def graficar_temp_zoom_npz_norm_estacion_c(
             ax.set_facecolor(land_color)
 
             if show_mask_contour:
-                ax.contour(Xz, Yz, Mz.astype(float), colors="black", linewidths=0.8, linestyles="--")
-
-            # Rango visible del panel para evitar dibujar etiquetas fuera del eje.
-            if xlim is not None:
-                xlo_vis, xhi_vis = float(xlim[0]), float(xlim[1])
-            else:
-                xlo_vis, xhi_vis = float(np.min(Xz)), float(np.max(Xz))
-            if ylim is not None:
-                ylo_vis, yhi_vis = float(ylim[0]), float(ylim[1])
-            else:
-                ylo_vis, yhi_vis = float(np.min(Yz)), float(np.max(Yz))
+                ax.contour(Xz_km, Yz_km, Mz.astype(float), colors="black",
+                           linewidths=0.8, linestyles="--")
 
             for xs, ys, lab, col in stations_plot:
-                if not (xlo_vis <= xs <= xhi_vis and ylo_vis <= ys <= yhi_vis):
+                xs_km, ys_km = xs / 1e3, ys / 1e3
+                if not (xlo_vis <= xs_km <= xhi_vis and ylo_vis <= ys_km <= yhi_vis):
                     continue
-                ax.scatter(xs, ys, s=marker_size, c=col, edgecolors="k", linewidths=0.45, zorder=6)
-                ax.text(
-                    xs, ys, f" {lab}",
-                    color=col, fontsize=8, ha="left", va="center", zorder=7,
-                    clip_on=True
-                )
+                ax.scatter(xs_km, ys_km, s=marker_size, c=col,
+                           edgecolors="k", linewidths=0.45, zorder=6)
+                ax.text(xs_km, ys_km, f" {lab}", color=col, fontsize=8,
+                        ha="left", va="center", zorder=7, clip_on=True)
 
             ax.set_title(f"t={t_h[tidx]:.1f} h (idx={int(tidx)})", fontsize=9)
-            if r == nrows - 1:
-                ax.set_xlabel("X")
-            if c == 0:
-                ax.set_ylabel("Y")
-            if xlim is not None:
-                ax.set_xlim(float(xlim[0]), float(xlim[1]))
-            if ylim is not None:
-                ax.set_ylim(float(ylim[0]), float(ylim[1]))
 
+        # Ocultar paneles vacíos
         for k in range(nplots, nrows * ncols):
             r = k // ncols
             c = k % ncols
             axes[r, c].axis("off")
+
+        # Aplicar límites via ax_ref (se propaga a todos por sharex/sharey)
+        ax_ref.set_xlim(xlo_vis, xhi_vis)
+        ax_ref.set_ylim(ylo_vis, yhi_vis)
+
+        # Etiquetas y tick visibility
+        for r in range(nrows):
+            for c in range(ncols):
+                ax = axes[r, c]
+                if r < nrows - 1:
+                    ax.tick_params(labelbottom=False)
+                    ax.set_xlabel("")
+                else:
+                    ax.set_xlabel("X (km)")
+                if c == 0:
+                    ax.set_ylabel("Y (km)")
+                else:
+                    ax.tick_params(labelleft=False)
+                    ax.set_ylabel("")
 
         for r in range(nrows):
             cax = caxes[r]
@@ -2403,16 +2638,25 @@ def graficar_temp_zoom_npz_norm_estacion_c(
                 cax.axis("off")
                 continue
             cb = fig.colorbar(row_mappables[r], cax=cax, ticks=[-1.0, -0.5, 0.0, 0.5, 1.0])
-            cb.set_label("Temp normalizada (estación C)", fontsize=8)
+            cb.set_label(
+                f"ΔTemp / max|ΔTemp|@{station_label_norm}\n"
+                f"(max = {norm_factor:.3e} °C)",
+                fontsize=8,
+            )
             cb.ax.tick_params(labelsize=8)
 
         fig.suptitle(
-            f"{scenario} • Temp zoom z={depth_txt} m • cada {step_frames} pasos • norm max abs @ {station_label_norm}",
-            fontsize=12, y=0.995
+            f"{scenario} • ΔTemp zoom z={depth_txt} m • "
+            f"cada {step_frames} pasos • "
+            f"norm: max|ΔTemp|@{station_label_norm} = {norm_factor:.3e} °C",
+            fontsize=11, y=0.998,
         )
-        fig.subplots_adjust(top=0.93)
+        fig.subplots_adjust(top=0.96)
 
-        out_png = save_dir / f"{Path(npz_path).stem}_norm_{station_label_norm}_step{step_frames}_contourf.png"
+        out_png = (
+            save_dir
+            / f"{scenario}_Temp_zoom_z{depth_txt}m_norm_{station_label_norm}_step{step_frames}_contourf.png"
+        )
         if save_fig:
             fig.savefig(out_png, dpi=dpi)
             out_paths.append(str(out_png))
@@ -2422,6 +2666,649 @@ def graficar_temp_zoom_npz_norm_estacion_c(
         plt.close(fig)
 
     return out_paths
+
+
+def graficar_zoom_npz_norm_estacion_c(
+    pattern_npz: str,
+    var_tag: str,
+    var_label: str,
+    var_units: str = "",
+    depth_tag: str | None = None,
+    tmin_h: float | None = None,
+    tmax_h: float | None = None,
+    step_frames: int = 60,
+    max_cols: int = 3,
+    levels: int = 101,
+    station_label_norm: str = "C",
+    land_color: str = "#ece2c6",
+    cmap_name: str = "RdBu_r",
+    sharex: bool = True,
+    sharey: bool = True,
+    outdir_grid: Path | str | None = None,
+    grid_pattern: str | None = None,
+    j_centro: int = _J_CENTRO_DEFAULT,
+    radio: int = _RADIO_DEFAULT,
+    show_mask_contour: bool = False,
+    marker_size: int = 24,
+    figsize_panel: tuple[float, float] = (4.1, 3.2),
+    xlim: tuple[float, float] | None = None,
+    ylim: tuple[float, float] | None = None,
+    save_dir: str | Path = "./figs",
+    dpi: int = 170,
+    save_fig: bool = True,
+    show_fig: bool = False,
+):
+    """
+    Versión genérica de graficar_temp_zoom_npz_norm_estacion_c().
+    - `var_tag`     se usa en el nombre de archivo: <scen>_<var_tag>_zoom_<depth_tag>_...
+    - `var_label`   se usa en título y colorbar (ej. "ΔW", "Δη").
+    - `depth_tag`   se usa en título/archivo. Si None, se infiere de meta.depth_m
+                    (p. ej. "z110m"); si no existe, usa "sfc".
+    """
+    npz_list = sorted(glob.glob(pattern_npz))
+    if not npz_list:
+        raise FileNotFoundError(f"No encontré NPZ con patrón: {pattern_npz}")
+    if step_frames <= 0:
+        raise ValueError("step_frames debe ser > 0.")
+    if max_cols <= 0:
+        raise ValueError("max_cols debe ser > 0.")
+
+    save_dir = Path(save_dir)
+    save_dir.mkdir(parents=True, exist_ok=True)
+
+    out_paths = []
+    for npz_path in npz_list:
+        with np.load(npz_path, allow_pickle=True) as d:
+            t_h = d["t_horas"].astype(float)
+            Xz = d["X_zoom"].astype(float)
+            Yz = d["Y_zoom"].astype(float)
+            Mz = d["mask_zoom"].astype(bool)
+            A = d["data"].astype(float)
+            meta = json.loads(str(d["meta_json"])) if "meta_json" in d.files else {}
+
+        scenario = str(meta.get("scenario", Path(npz_path).name.split("_")[0]))
+        if depth_tag is None:
+            if "depth_m" in meta:
+                depth_tag_use = f"z{int(round(float(meta['depth_m'])))}m"
+            else:
+                depth_tag_use = "sfc"
+        else:
+            depth_tag_use = depth_tag
+
+        Xz_km = Xz / 1e3
+        Yz_km = Yz / 1e3
+
+        grid_dir = None
+        if outdir_grid is not None:
+            grid_dir = Path(outdir_grid)
+        else:
+            bay_path = meta.get("paths", {}).get("bay")
+            if bay_path:
+                grid_dir = Path(bay_path)
+            else:
+                paths = get_iwbay_paths()
+                if scenario in paths["scenarios"]:
+                    grid_dir = Path(paths["scenarios"][scenario]) / paths["bay_dir"]
+
+        stations_plot = []
+        use_index_coords = False
+        if grid_dir is not None:
+            gpatt = grid_pattern or meta.get("grid_pattern", "grid.t*.nc")
+            gr = _open_mnc_or_raise(grid_dir, str(gpatt))
+            try:
+                stations = make_stations_from_grid(gr, j_centro=j_centro, radio=radio)
+                depth = np.array(gr.variables["Depth"][:], dtype=float)
+                ny, nx = depth.shape
+                XC = _as_2d_from_grid(gr, ("XC", "xC", "X", "x", "XG", "xG"), axis="x", ny=ny, nx=nx)
+                YC = _as_2d_from_grid(gr, ("YC", "yC", "Y", "y", "YG", "yG"), axis="y", ny=ny, nx=nx)
+
+                use_index_coords = _is_index_axis(Xz, nx) and _is_index_axis(Yz, ny)
+                if use_index_coords and XC is not None and YC is not None:
+                    ix_idx = np.clip(np.round(Xz).astype(int), 0, nx - 1)
+                    iy_idx = np.clip(np.round(Yz).astype(int), 0, ny - 1)
+                    Xz = XC[iy_idx[0], ix_idx].astype(float)
+                    Yz = YC[iy_idx, ix_idx[0]].astype(float)
+                    Xz_km = Xz / 1e3
+                    Yz_km = Yz / 1e3
+                    use_index_coords = False
+                xlo, xhi = float(np.min(Xz)), float(np.max(Xz))
+                ylo, yhi = float(np.min(Yz)), float(np.max(Yz))
+                for st in stations:
+                    i, j, lab, col = st
+                    col = col or "k"
+                    i, j = int(i), int(j)
+                    if use_index_coords:
+                        xs, ys = float(i), float(j)
+                    else:
+                        if XC is None or YC is None:
+                            continue
+                        xs, ys = float(XC[j, i]), float(YC[j, i])
+                    if (xlo <= xs <= xhi) and (ylo <= ys <= yhi):
+                        stations_plot.append((xs, ys, str(lab), str(col)))
+            finally:
+                _close_mnc(gr)
+
+        st_norm = [s for s in stations_plot if s[2] == str(station_label_norm)]
+        if st_norm:
+            xs_n, ys_n = float(st_norm[0][0]), float(st_norm[0][1])
+            ix = int(np.argmin(np.abs(Xz - xs_n)))
+            iy = int(np.argmin(np.abs(Yz - ys_n)))
+        else:
+            ix, iy = A.shape[2] // 2, A.shape[1] // 2
+
+        norm_factor = float(np.nanmax(np.abs(A[:, iy, ix])))
+        if not np.isfinite(norm_factor) or norm_factor <= 0.0:
+            norm_factor = 1.0
+        A_norm = A / norm_factor
+        print(
+            f"[{scenario}] Normalización est. {station_label_norm}  →  "
+            f"max|{var_label}| = {norm_factor:.4e}"
+        )
+
+        i0 = int(np.argmin(np.abs(t_h - tmin_h))) if tmin_h is not None else 0
+        i1 = int(np.argmin(np.abs(t_h - tmax_h))) + 1 if tmax_h is not None else A_norm.shape[0]
+        i0 = max(0, min(i0, A_norm.shape[0] - 1))
+        i1 = max(i0 + 1, min(i1, A_norm.shape[0]))
+        idxs = np.arange(i0, i1, step_frames, dtype=int)
+        nplots = int(idxs.size)
+        if nplots == 0:
+            continue
+
+        ncols = min(max_cols, nplots)
+        nrows = int(math.ceil(nplots / ncols))
+        fig = plt.figure(
+            figsize=(figsize_panel[0] * (ncols + 0.2), figsize_panel[1] * nrows)
+        )
+        gs = fig.add_gridspec(
+            nrows=nrows,
+            ncols=ncols + 1,
+            width_ratios=[1.0] * ncols + [0.05],
+            wspace=0.15,
+            hspace=0.22,
+        )
+        axes = np.empty((nrows, ncols), dtype=object)
+        caxes = np.empty((nrows,), dtype=object)
+        ax_ref = None
+        for rr in range(nrows):
+            for cc in range(ncols):
+                share_ax = ax_ref if (ax_ref is not None and (sharex or sharey)) else None
+                ax = fig.add_subplot(
+                    gs[rr, cc],
+                    sharex=share_ax if sharex else None,
+                    sharey=share_ax if sharey else None,
+                )
+                axes[rr, cc] = ax
+                if ax_ref is None:
+                    ax_ref = ax
+            caxes[rr] = fig.add_subplot(gs[rr, -1])
+
+        cmap = plt.get_cmap(cmap_name).copy()
+        cmap.set_bad(land_color)
+        lvls = np.linspace(-1.0, 1.0, int(levels))
+
+        if xlim is not None:
+            xlo_vis, xhi_vis = float(xlim[0]) / 1e3, float(xlim[1]) / 1e3
+        else:
+            xlo_vis, xhi_vis = float(np.min(Xz_km)), float(np.max(Xz_km))
+        if ylim is not None:
+            ylo_vis, yhi_vis = float(ylim[0]) / 1e3, float(ylim[1]) / 1e3
+        else:
+            ylo_vis, yhi_vis = float(np.min(Yz_km)), float(np.max(Yz_km))
+
+        row_mappables = [None] * nrows
+        for k, tidx in enumerate(idxs):
+            r = k // ncols
+            c = k % ncols
+            ax = axes[r, c]
+            Z = np.where(Mz, np.nan, A_norm[tidx])
+            mappable = ax.contourf(
+                Xz_km, Yz_km, Z,
+                levels=lvls, cmap=cmap, vmin=-1.0, vmax=1.0, extend="both"
+            )
+            if row_mappables[r] is None:
+                row_mappables[r] = mappable
+            ax.set_facecolor(land_color)
+            if show_mask_contour:
+                ax.contour(Xz_km, Yz_km, Mz.astype(float), colors="black",
+                           linewidths=0.8, linestyles="--")
+            for xs, ys, lab, col in stations_plot:
+                xs_km, ys_km = xs / 1e3, ys / 1e3
+                if not (xlo_vis <= xs_km <= xhi_vis and ylo_vis <= ys_km <= yhi_vis):
+                    continue
+                ax.scatter(xs_km, ys_km, s=marker_size, c=col,
+                           edgecolors="k", linewidths=0.45, zorder=6)
+                ax.text(xs_km, ys_km, f" {lab}", color=col, fontsize=8,
+                        ha="left", va="center", zorder=7, clip_on=True)
+            ax.set_title(f"t={t_h[tidx]:.1f} h (idx={int(tidx)})", fontsize=9)
+
+        for k in range(nplots, nrows * ncols):
+            r = k // ncols
+            c = k % ncols
+            axes[r, c].axis("off")
+
+        ax_ref.set_xlim(xlo_vis, xhi_vis)
+        ax_ref.set_ylim(ylo_vis, yhi_vis)
+
+        for r in range(nrows):
+            for c in range(ncols):
+                ax = axes[r, c]
+                if r < nrows - 1:
+                    ax.tick_params(labelbottom=False)
+                    ax.set_xlabel("")
+                else:
+                    ax.set_xlabel("X (km)")
+                if c == 0:
+                    ax.set_ylabel("Y (km)")
+                else:
+                    ax.tick_params(labelleft=False)
+                    ax.set_ylabel("")
+
+        for r in range(nrows):
+            cax = caxes[r]
+            if row_mappables[r] is None:
+                cax.axis("off")
+                continue
+            cb = fig.colorbar(row_mappables[r], cax=cax, ticks=[-1.0, -0.5, 0.0, 0.5, 1.0])
+            u_txt = f" {var_units}" if var_units else ""
+            cb.set_label(
+                f"{var_label} / max|{var_label}|@{station_label_norm}\n"
+                f"(max = {norm_factor:.3e}{u_txt})",
+                fontsize=8,
+            )
+            cb.ax.tick_params(labelsize=8)
+
+        depth_title = depth_tag_use if depth_tag_use != "sfc" else "superficie"
+        u_txt = f" {var_units}" if var_units else ""
+        fig.suptitle(
+            f"{scenario} • {var_label} zoom {depth_title} • "
+            f"cada {step_frames} pasos • "
+            f"norm: max|{var_label}|@{station_label_norm} = {norm_factor:.3e}{u_txt}",
+            fontsize=11, y=0.998,
+        )
+        fig.subplots_adjust(top=0.96)
+
+        win_tag = ""
+        if tmin_h is not None or tmax_h is not None:
+            a = f"{tmin_h:g}" if tmin_h is not None else "0"
+            b = f"{tmax_h:g}" if tmax_h is not None else "end"
+            win_tag = f"_t{a}-{b}h"
+        out_png = (
+            save_dir
+            / f"{scenario}_{var_tag}_zoom_{depth_tag_use}_norm_{station_label_norm}_step{step_frames}{win_tag}_contourf.png"
+        )
+        if save_fig:
+            fig.savefig(out_png, dpi=dpi)
+            out_paths.append(str(out_png))
+            print(f"[OK] Figura guardada: {out_png}")
+        if show_fig:
+            plt.show()
+        plt.close(fig)
+
+    return out_paths
+
+
+def graficar_zoom_npz_comparativo_escenarios(
+    pattern_npz: str,
+    var_tag: str,
+    var_label: str,
+    var_units: str = "",
+    depth_tag: str | None = None,
+    tmin_h: float | None = None,
+    tmax_h: float | None = None,
+    step_frames: int = 5,
+    scenario_order: tuple[str, ...] = ("2layer", "linear", "realistic"),
+    station_label_norm: str = "C",
+    levels: int = 101,
+    land_color: str = "#ece2c6",
+    cmap_name: str = "RdBu_r",
+    outdir_grid: Path | str | None = None,
+    grid_pattern: str | None = None,
+    j_centro: int = _J_CENTRO_DEFAULT,
+    radio: int = _RADIO_DEFAULT,
+    marker_size: int = 22,
+    figsize_panel: tuple[float, float] = (3.6, 3.0),
+    xlim: tuple[float, float] | None = None,
+    ylim: tuple[float, float] | None = None,
+    save_dir: str | Path = "./figs",
+    dpi: int = 170,
+    save_fig: bool = True,
+    show_fig: bool = False,
+    transpose: bool = False,
+):
+    """Una sola figura con filas=escenarios, columnas=tiempos. Norm. por escenario.
+
+    Si ``transpose=True``: filas=tiempos, columnas=escenarios (formato vertical
+    apto para insertar en documentos tipo tesis). Colorbars por escenario en la
+    parte inferior.
+
+    Cada fila tiene su propio colorbar con el factor de normalización
+    `max|var|@station + var_units` para que la comparación entre escenarios sea
+    explícita en patrón (norm.) y en amplitud (etiqueta del colorbar).
+    """
+    npz_list = sorted(glob.glob(pattern_npz))
+    if not npz_list:
+        raise FileNotFoundError(f"No encontré NPZ con patrón: {pattern_npz}")
+    if step_frames <= 0:
+        raise ValueError("step_frames debe ser > 0.")
+
+    # Agrupar por escenario
+    by_scen = {}
+    for p in npz_list:
+        with np.load(p, allow_pickle=True) as d:
+            meta = json.loads(str(d["meta_json"])) if "meta_json" in d.files else {}
+        scen = str(meta.get("scenario", Path(p).name.split("_")[0]))
+        by_scen[scen] = p
+
+    scen_used = [s for s in scenario_order if s in by_scen]
+    if not scen_used:
+        raise ValueError(
+            f"Ningún escenario de {scenario_order} encontrado. "
+            f"Disponibles: {list(by_scen)}"
+        )
+
+    save_dir = Path(save_dir)
+    save_dir.mkdir(parents=True, exist_ok=True)
+
+    # ── Carga + resolución de ejes/estaciones/norm por escenario ──────────
+    per_scen = {}
+    idxs_ref = None
+    t_h_ref  = None
+    depth_tag_final = depth_tag
+
+    for scen in scen_used:
+        with np.load(by_scen[scen], allow_pickle=True) as d:
+            t_h  = d["t_horas"].astype(float)
+            Xz   = d["X_zoom"].astype(float)
+            Yz   = d["Y_zoom"].astype(float)
+            Mz   = d["mask_zoom"].astype(bool)
+            A    = d["data"].astype(float)
+            meta = json.loads(str(d["meta_json"])) if "meta_json" in d.files else {}
+
+        if depth_tag_final is None:
+            depth_tag_final = (
+                f"z{int(round(float(meta['depth_m'])))}m" if "depth_m" in meta else "sfc"
+            )
+
+        # Resolver grid_dir
+        grid_dir = None
+        if outdir_grid is not None:
+            grid_dir = Path(outdir_grid)
+        else:
+            bay_path = meta.get("paths", {}).get("bay")
+            if bay_path:
+                grid_dir = Path(bay_path)
+            else:
+                paths = get_iwbay_paths()
+                if scen in paths["scenarios"]:
+                    grid_dir = Path(paths["scenarios"][scen]) / paths["bay_dir"]
+
+        stations_plot = []
+        if grid_dir is not None:
+            gpatt = grid_pattern or meta.get("grid_pattern", "grid.t*.nc")
+            gr = _open_mnc_or_raise(grid_dir, str(gpatt))
+            try:
+                stations = make_stations_from_grid(gr, j_centro=j_centro, radio=radio)
+                depth = np.array(gr.variables["Depth"][:], dtype=float)
+                ny, nx = depth.shape
+                XC = _as_2d_from_grid(gr, ("XC","xC","X","x","XG","xG"), axis="x", ny=ny, nx=nx)
+                YC = _as_2d_from_grid(gr, ("YC","yC","Y","y","YG","yG"), axis="y", ny=ny, nx=nx)
+
+                if _is_index_axis(Xz, nx) and _is_index_axis(Yz, ny) \
+                        and XC is not None and YC is not None:
+                    ix_idx = np.clip(np.round(Xz).astype(int), 0, nx - 1)
+                    iy_idx = np.clip(np.round(Yz).astype(int), 0, ny - 1)
+                    Xz = XC[iy_idx[0], ix_idx].astype(float)
+                    Yz = YC[iy_idx, ix_idx[0]].astype(float)
+
+                xlo, xhi = float(np.min(Xz)), float(np.max(Xz))
+                ylo, yhi = float(np.min(Yz)), float(np.max(Yz))
+                for (i, j, lab, col) in stations:
+                    i, j = int(i), int(j)
+                    if XC is None or YC is None:
+                        continue
+                    xs, ys = float(XC[j, i]), float(YC[j, i])
+                    if xlo <= xs <= xhi and ylo <= ys <= yhi:
+                        stations_plot.append((xs, ys, str(lab), str(col or "k")))
+            finally:
+                _close_mnc(gr)
+
+        # Estación de normalización
+        st_norm = [s for s in stations_plot if s[2] == str(station_label_norm)]
+        if st_norm:
+            xs_n, ys_n = float(st_norm[0][0]), float(st_norm[0][1])
+            ix = int(np.argmin(np.abs(Xz - xs_n)))
+            iy = int(np.argmin(np.abs(Yz - ys_n)))
+        else:
+            ix, iy = A.shape[2] // 2, A.shape[1] // 2
+
+        # Norm factor sobre la ventana visible
+        i0 = int(np.argmin(np.abs(t_h - tmin_h))) if tmin_h is not None else 0
+        i1 = int(np.argmin(np.abs(t_h - tmax_h))) + 1 if tmax_h is not None else A.shape[0]
+        i0 = max(0, min(i0, A.shape[0] - 1))
+        i1 = max(i0 + 1, min(i1, A.shape[0]))
+
+        norm_factor = float(np.nanmax(np.abs(A[i0:i1, iy, ix])))
+        if not np.isfinite(norm_factor) or norm_factor <= 0.0:
+            norm_factor = 1.0
+
+        idxs = np.arange(i0, i1, step_frames, dtype=int)
+        if idxs.size == 0:
+            raise ValueError(f"[{scen}] ventana temporal sin pasos seleccionables.")
+
+        per_scen[scen] = dict(
+            t_h=t_h, Xz=Xz, Yz=Yz, Mz=Mz, A=A,
+            stations=stations_plot, norm_factor=norm_factor, idxs=idxs,
+        )
+        if idxs_ref is None:
+            idxs_ref = idxs
+            t_h_ref  = t_h
+        print(
+            f"[{scen}] Norm @ {station_label_norm}  →  "
+            f"max|{var_label}| = {norm_factor:.4e}"
+            + (f" {var_units}" if var_units else "")
+        )
+
+    # Sanity: igualar nº de pasos temporales al mínimo
+    n_times = min(len(per_scen[s]["idxs"]) for s in scen_used)
+    n_scen  = len(scen_used)
+
+    if transpose:
+        n_rows, n_cols = n_times, n_scen
+    else:
+        n_rows, n_cols = n_scen, n_times
+
+    # ── Figura ────────────────────────────────────────────────────────────
+    if transpose:
+        # filas=tiempos, columnas=escenarios; colorbars en fila inferior
+        fig = plt.figure(
+            figsize=(figsize_panel[0] * n_cols, figsize_panel[1] * (n_rows + 0.25))
+        )
+        gs = fig.add_gridspec(
+            nrows=n_rows + 1, ncols=n_cols,
+            height_ratios=[1.0] * n_rows + [0.06],
+            wspace=0.10, hspace=0.18,
+        )
+        axes = np.empty((n_rows, n_cols), dtype=object)
+        caxes = np.empty((n_cols,), dtype=object)
+        ax_ref = None
+        for rr in range(n_rows):
+            for cc in range(n_cols):
+                ax = fig.add_subplot(
+                    gs[rr, cc],
+                    sharex=(ax_ref if ax_ref is not None else None),
+                    sharey=(ax_ref if ax_ref is not None else None),
+                )
+                axes[rr, cc] = ax
+                if ax_ref is None:
+                    ax_ref = ax
+        for cc in range(n_cols):
+            caxes[cc] = fig.add_subplot(gs[-1, cc])
+    else:
+        fig = plt.figure(
+            figsize=(figsize_panel[0] * (n_cols + 0.25), figsize_panel[1] * n_rows)
+        )
+        gs = fig.add_gridspec(
+            nrows=n_rows, ncols=n_cols + 1,
+            width_ratios=[1.0] * n_cols + [0.06],
+            wspace=0.10, hspace=0.18,
+        )
+        axes = np.empty((n_rows, n_cols), dtype=object)
+        caxes = np.empty((n_rows,), dtype=object)
+        ax_ref = None
+        for rr in range(n_rows):
+            for cc in range(n_cols):
+                ax = fig.add_subplot(
+                    gs[rr, cc],
+                    sharex=(ax_ref if ax_ref is not None else None),
+                    sharey=(ax_ref if ax_ref is not None else None),
+                )
+                axes[rr, cc] = ax
+                if ax_ref is None:
+                    ax_ref = ax
+            caxes[rr] = fig.add_subplot(gs[rr, -1])
+
+    cmap = plt.get_cmap(cmap_name).copy()
+    cmap.set_bad(land_color)
+    lvls = np.linspace(-1.0, 1.0, int(levels))
+
+    # Límites visibles
+    Xz_km_any = per_scen[scen_used[0]]["Xz"] / 1e3
+    Yz_km_any = per_scen[scen_used[0]]["Yz"] / 1e3
+    if xlim is not None:
+        xlo_vis, xhi_vis = float(xlim[0]) / 1e3, float(xlim[1]) / 1e3
+    else:
+        xlo_vis, xhi_vis = float(Xz_km_any.min()), float(Xz_km_any.max())
+    if ylim is not None:
+        ylo_vis, yhi_vis = float(ylim[0]) / 1e3, float(ylim[1]) / 1e3
+    else:
+        ylo_vis, yhi_vis = float(Yz_km_any.min()), float(Yz_km_any.max())
+
+    scen_mappable = [None] * n_scen
+    for s_i, scen in enumerate(scen_used):
+        d = per_scen[scen]
+        Xkm = d["Xz"] / 1e3
+        Ykm = d["Yz"] / 1e3
+        idxs = d["idxs"][:n_times]
+        A_norm = d["A"] / d["norm_factor"]
+
+        for t_i, tidx in enumerate(idxs):
+            if transpose:
+                rr, cc = t_i, s_i
+            else:
+                rr, cc = s_i, t_i
+            ax = axes[rr, cc]
+            Z = np.where(d["Mz"], np.nan, A_norm[tidx])
+            mp = ax.contourf(
+                Xkm, Ykm, Z, levels=lvls, cmap=cmap,
+                vmin=-1.0, vmax=1.0, extend="both",
+            )
+            if scen_mappable[s_i] is None:
+                scen_mappable[s_i] = mp
+            ax.set_facecolor(land_color)
+
+            for (xs, ys, lab, col) in d["stations"]:
+                xs_km, ys_km = xs / 1e3, ys / 1e3
+                if not (xlo_vis <= xs_km <= xhi_vis and ylo_vis <= ys_km <= yhi_vis):
+                    continue
+                ax.scatter(xs_km, ys_km, s=marker_size, c=col,
+                           edgecolors="k", linewidths=0.4, zorder=6)
+                if s_i == 0 and t_i == 0:
+                    ax.text(xs_km, ys_km, f" {lab}", color=col, fontsize=7,
+                            ha="left", va="center", zorder=7, clip_on=True)
+
+            # Títulos de fila/columna superior
+            if transpose:
+                if t_i == 0:
+                    ax.set_title(f"$\\bf{{{scen}}}$", fontsize=10)
+            else:
+                if s_i == 0:
+                    ax.set_title(f"t={d['t_h'][tidx]:.2f} h", fontsize=9)
+
+    ax_ref.set_xlim(xlo_vis, xhi_vis)
+    ax_ref.set_ylim(ylo_vis, yhi_vis)
+
+    # Tick visibility + labels de eje
+    if transpose:
+        # Primera columna lleva "t=X.XX h\nY (km)", última fila lleva "X (km)"
+        t_h_first = per_scen[scen_used[0]]["t_h"]
+        idxs_first = per_scen[scen_used[0]]["idxs"][:n_times]
+        for rr in range(n_rows):
+            for cc in range(n_cols):
+                ax = axes[rr, cc]
+                if rr < n_rows - 1:
+                    ax.tick_params(labelbottom=False)
+                    ax.set_xlabel("")
+                else:
+                    ax.set_xlabel("X (km)")
+                if cc == 0:
+                    ax.set_ylabel(
+                        f"$\\bf{{t={t_h_first[idxs_first[rr]]:.2f}\\ h}}$\nY (km)",
+                        fontsize=9,
+                    )
+                else:
+                    ax.tick_params(labelleft=False)
+                    ax.set_ylabel("")
+    else:
+        for rr in range(n_rows):
+            for cc in range(n_cols):
+                ax = axes[rr, cc]
+                if rr < n_rows - 1:
+                    ax.tick_params(labelbottom=False)
+                    ax.set_xlabel("")
+                else:
+                    ax.set_xlabel("X (km)")
+                if cc == 0:
+                    ax.set_ylabel(f"$\\bf{{{scen_used[rr]}}}$\nY (km)", fontsize=9)
+                else:
+                    ax.tick_params(labelleft=False)
+                    ax.set_ylabel("")
+
+    # Colorbars por escenario con norm + unidades
+    u_txt = f" {var_units}" if var_units else ""
+    for s_i, scen in enumerate(scen_used):
+        cax = caxes[s_i]
+        if scen_mappable[s_i] is None:
+            cax.axis("off")
+            continue
+        cb = fig.colorbar(
+            scen_mappable[s_i], cax=cax,
+            ticks=[-1.0, -0.5, 0.0, 0.5, 1.0],
+            orientation=("horizontal" if transpose else "vertical"),
+        )
+        cb.set_label(
+            f"{var_label} / max|{var_label}|@{station_label_norm}\n"
+            f"(max = {per_scen[scen]['norm_factor']:.3e}{u_txt})",
+            fontsize=8,
+        )
+        cb.ax.tick_params(labelsize=8)
+
+    win_tag = ""
+    if tmin_h is not None or tmax_h is not None:
+        a = f"{tmin_h:g}" if tmin_h is not None else "0"
+        b = f"{tmax_h:g}" if tmax_h is not None else "end"
+        win_tag = f"_t{a}-{b}h"
+
+    depth_title = depth_tag_final if depth_tag_final != "sfc" else "superficie"
+    fig.suptitle(
+        f"Comparación de escenarios • {var_label} zoom {depth_title} • "
+        f"cada {step_frames} pasos • "
+        f"norm: max|{var_label}|@{station_label_norm} por escenario",
+        fontsize=11, y=0.998,
+    )
+    fig.subplots_adjust(top=0.94)
+
+    orient_tag = "_T" if transpose else ""
+    out_png = (
+        save_dir
+        / f"compare_{var_tag}_{depth_tag_final}_{station_label_norm}_step{step_frames}{win_tag}{orient_tag}.png"
+    )
+    if save_fig:
+        fig.savefig(out_png, dpi=dpi, bbox_inches="tight")
+        print(f"[OK] Figura guardada: {out_png}")
+    if show_fig:
+        plt.show()
+    plt.close(fig)
+    return str(out_png)
 
 
 def graficar_uv_zoom_npz_norm_estacion_c(
@@ -2515,6 +3402,10 @@ def graficar_uv_zoom_npz_norm_estacion_c(
         AU = AU[:, :ny_m, :nx_m]
         AV = AV[:, :ny_m, :nx_m]
 
+        # Convertir coordenadas a km para los ejes
+        Xz_km = Xz / 1e3
+        Yz_km = Yz / 1e3
+
         depth_txt = int(round(float(meta.get("depth_m", 110.0))))
 
         # ── 5. Resolver directorio de grid y estaciones ──────────────────
@@ -2573,6 +3464,10 @@ def graficar_uv_zoom_npz_norm_estacion_c(
         for_V = float(np.nanmax(np.abs(AV[:, iy, ix])))
         AU_norm = AU / (for_U if np.isfinite(for_U) and for_U > 0.0 else 1.0)
         AV_norm = AV / (for_V if np.isfinite(for_V) and for_V > 0.0 else 1.0)
+        print(
+            f"[{scenario}] Normalización est. {station_label_norm}  →  "
+            f"max|ΔU| = {for_U:.4e} m/s   |   max|ΔV| = {for_V:.4e} m/s"
+        )
 
         # ── 7. Índices de tiempo ─────────────────────────────────────────
         idxs = np.arange(0, AU_norm.shape[0], step_frames, dtype=int)
@@ -2620,10 +3515,12 @@ def graficar_uv_zoom_npz_norm_estacion_c(
                 axes_U[(g, c)] = ax
                 if ax_ref is None:
                     ax_ref = ax
+                # V comparte directamente con ax_ref (no en cadena via U)
+                # para evitar problemas con sharing transitivo en Matplotlib
                 ax_v = fig.add_subplot(
                     gs[row_V, c],
-                    sharex=ax if sharex else None,
-                    sharey=ax if sharey else None,
+                    sharex=ax_ref if sharex else None,
+                    sharey=ax_ref if sharey else None,
                 )
                 axes_V[(g, c)] = ax_v
             caxes_U[g] = fig.add_subplot(gs[row_U, -1])
@@ -2631,13 +3528,13 @@ def graficar_uv_zoom_npz_norm_estacion_c(
 
         # ── 9. Dibujar paneles ───────────────────────────────────────────
         if xlim is not None:
-            xlo_vis, xhi_vis = float(xlim[0]), float(xlim[1])
+            xlo_vis, xhi_vis = float(xlim[0]) / 1e3, float(xlim[1]) / 1e3
         else:
-            xlo_vis, xhi_vis = float(np.min(Xz)), float(np.max(Xz))
+            xlo_vis, xhi_vis = float(np.min(Xz_km)), float(np.max(Xz_km))
         if ylim is not None:
-            ylo_vis, yhi_vis = float(ylim[0]), float(ylim[1])
+            ylo_vis, yhi_vis = float(ylim[0]) / 1e3, float(ylim[1]) / 1e3
         else:
-            ylo_vis, yhi_vis = float(np.min(Yz)), float(np.max(Yz))
+            ylo_vis, yhi_vis = float(np.min(Yz_km)), float(np.max(Yz_km))
 
         row_mappable_U = [None] * ngroups
         row_mappable_V = [None] * ngroups
@@ -2652,7 +3549,7 @@ def graficar_uv_zoom_npz_norm_estacion_c(
             ]:
                 Z = np.where(Mz, np.nan, A_norm[tidx])
                 mp = ax.contourf(
-                    Xz, Yz, Z,
+                    Xz_km, Yz_km, Z,
                     levels=lvls, cmap=cmap, vmin=-1.0, vmax=1.0, extend="both"
                 )
                 if row_map[g] is None:
@@ -2660,27 +3557,21 @@ def graficar_uv_zoom_npz_norm_estacion_c(
                 ax.set_facecolor(land_color)
 
                 if show_mask_contour:
-                    ax.contour(Xz, Yz, Mz.astype(float), colors="black",
+                    ax.contour(Xz_km, Yz_km, Mz.astype(float), colors="black",
                                linewidths=0.8, linestyles="--")
 
                 for xs, ys, lab, col in stations_plot:
-                    if not (xlo_vis <= xs <= xhi_vis and ylo_vis <= ys <= yhi_vis):
+                    xs_km, ys_km = xs / 1e3, ys / 1e3
+                    if not (xlo_vis <= xs_km <= xhi_vis and ylo_vis <= ys_km <= yhi_vis):
                         continue
-                    ax.scatter(xs, ys, s=marker_size, c=col,
+                    ax.scatter(xs_km, ys_km, s=marker_size, c=col,
                                edgecolors="k", linewidths=0.45, zorder=6)
-                    ax.text(xs, ys, f" {lab}", color=col, fontsize=8,
+                    ax.text(xs_km, ys_km, f" {lab}", color=col, fontsize=8,
                             ha="left", va="center", zorder=7, clip_on=True)
 
                 ax.set_title(f"{var_label}  t={t_h[tidx]:.1f} h (idx={int(tidx)})", fontsize=9)
                 if c == 0:
-                    ax.set_ylabel("Y")
-                if xlim is not None:
-                    ax.set_xlim(float(xlim[0]), float(xlim[1]))
-                if ylim is not None:
-                    ax.set_ylim(float(ylim[0]), float(ylim[1]))
-
-            # X label only on the bottom subrow of the last group's last row
-            axes_V[(g, c)].set_xlabel("X")
+                    ax.set_ylabel("Y (km)")
 
         # Ocultar paneles vacíos
         for k in range(nplots, ngroups * ncols):
@@ -2689,11 +3580,42 @@ def graficar_uv_zoom_npz_norm_estacion_c(
             axes_U[(g, c)].axis("off")
             axes_V[(g, c)].axis("off")
 
+        # ── Aplicar límites y ocultar tick labels compartidos ────────────
+        # xlim/ylim en ax_ref: se propaga a todos los ejes vía sharex/sharey
+        ax_ref.set_xlim(xlo_vis, xhi_vis)
+        ax_ref.set_ylim(ylo_vis, yhi_vis)
+
+        for g in range(ngroups):
+            is_last_group = (g == ngroups - 1)
+            for c in range(ncols):
+                ax_u = axes_U[(g, c)]
+                ax_v = axes_V[(g, c)]
+                # Ocultar labels de X en todas las filas U
+                ax_u.tick_params(labelbottom=False)
+                ax_u.set_xlabel("")
+                # Ocultar labels de X en filas V intermedias (no es el borde inferior)
+                if not is_last_group:
+                    ax_v.tick_params(labelbottom=False)
+                    ax_v.set_xlabel("")
+                else:
+                    ax_v.set_xlabel("X (km)")
+                # Ocultar labels de Y en columnas interiores
+                if c > 0:
+                    ax_u.tick_params(labelleft=False)
+                    ax_u.set_ylabel("")
+                    ax_v.tick_params(labelleft=False)
+                    ax_v.set_ylabel("")
+                else:
+                    ax_u.set_ylabel("Y (km)")
+                    ax_v.set_ylabel("Y (km)")
+
         # ── 10. Colorbars ────────────────────────────────────────────────
         for g in range(ngroups):
             for mp, cax, label in [
-                (row_mappable_U[g], caxes_U[g], f"ΔU norm. (est. {station_label_norm})"),
-                (row_mappable_V[g], caxes_V[g], f"ΔV norm. (est. {station_label_norm})"),
+                (row_mappable_U[g], caxes_U[g],
+                 f"ΔU / max|ΔU|@{station_label_norm}\n(max = {for_U:.3e} m/s)"),
+                (row_mappable_V[g], caxes_V[g],
+                 f"ΔV / max|ΔV|@{station_label_norm}\n(max = {for_V:.3e} m/s)"),
             ]:
                 if mp is None:
                     cax.axis("off")
@@ -2704,14 +3626,759 @@ def graficar_uv_zoom_npz_norm_estacion_c(
 
         fig.suptitle(
             f"{scenario} • ΔU & ΔV zoom z={depth_txt} m • "
-            f"cada {step_frames} pasos • norm max|·| @ {station_label_norm}",
-            fontsize=12, y=0.998,
+            f"cada {step_frames} pasos • "
+            f"norm @ {station_label_norm}: max|ΔU|={for_U:.3e} m/s, "
+            f"max|ΔV|={for_V:.3e} m/s",
+            fontsize=11, y=0.998,
         )
         fig.subplots_adjust(top=0.96)
 
         out_png = (
             save_dir
             / f"{scenario}_UV_zoom_z{depth_txt}m_norm_{station_label_norm}_step{step_frames}_contourf.png"
+        )
+        if save_fig:
+            fig.savefig(out_png, dpi=dpi)
+            out_paths.append(str(out_png))
+            print(f"[OK] Figura guardada: {out_png}")
+        if show_fig:
+            plt.show()
+        plt.close(fig)
+
+    return out_paths
+
+
+def graficar_uv_zoom_npz_norm_mean_abs(
+    pattern_npz_U: str = "./npz_out/*_U_zoom_z110m.npz",
+    pattern_npz_V: str = "./npz_out/*_V_zoom_z110m.npz",
+    step_frames: int = 60,
+    max_cols: int = 4,
+    levels: int = 101,
+    land_color: str = "#ece2c6",
+    cmap_name: str = "RdBu_r",
+    sharex: bool = True,
+    sharey: bool = True,
+    outdir_grid: Path | str | None = None,
+    grid_pattern: str | None = None,
+    j_centro: int = _J_CENTRO_DEFAULT,
+    radio: int = _RADIO_DEFAULT,
+    show_mask_contour: bool = False,
+    marker_size: int = 24,
+    figsize_panel: tuple[float, float] = (4.1, 3.2),
+    xlim: tuple[float, float] | None = None,
+    ylim: tuple[float, float] | None = None,
+    save_dir: str | Path = "./figs",
+    dpi: int = 170,
+    save_fig: bool = True,
+    show_fig: bool = False,
+):
+    """
+    Igual que graficar_uv_zoom_npz_norm_estacion_c() pero la normalización usa
+    el promedio del valor absoluto de todos los puntos del campo completo
+    (mean(|ΔU|) y mean(|ΔV|)) en lugar del máximo absoluto en la estación C.
+
+    Layout por escenario:
+      - Cada grupo de columnas representa hasta `max_cols` instantes de tiempo.
+      - Para cada grupo: subfila superior = ΔU, subfila inferior = ΔV.
+      - Colorbar compartida ([-1, 1]) en la columna derecha de cada subgrupofila.
+    """
+    # ── 1. Cargar listas de NPZ ──────────────────────────────────────────
+    u_list = sorted(glob.glob(pattern_npz_U))
+    v_list = sorted(glob.glob(pattern_npz_V))
+    if not u_list:
+        raise FileNotFoundError(f"No encontré NPZ-U con patrón: {pattern_npz_U}")
+    if not v_list:
+        raise FileNotFoundError(f"No encontré NPZ-V con patrón: {pattern_npz_V}")
+    if step_frames <= 0:
+        raise ValueError("step_frames debe ser > 0.")
+    if max_cols <= 0:
+        raise ValueError("max_cols debe ser > 0.")
+
+    # ── 2. Extraer escenario de cada NPZ ────────────────────────────────
+    def _scenario_from_npz(p):
+        with np.load(p, allow_pickle=True) as d:
+            meta = json.loads(str(d["meta_json"])) if "meta_json" in d.files else {}
+        return str(meta.get("scenario", Path(p).name.split("_")[0]))
+
+    u_dict = {_scenario_from_npz(p): p for p in u_list}
+    v_dict = {_scenario_from_npz(p): p for p in v_list}
+    scenarios = sorted(set(u_dict) & set(v_dict))
+    if not scenarios:
+        raise ValueError("No hay escenarios en común entre los NPZ de U y V.")
+
+    save_dir = Path(save_dir)
+    save_dir.mkdir(parents=True, exist_ok=True)
+
+    out_paths = []
+
+    for scenario in scenarios:
+        u_path = u_dict[scenario]
+        v_path = v_dict[scenario]
+
+        # ── 4. Cargar datos ──────────────────────────────────────────────
+        with np.load(u_path, allow_pickle=True) as d:
+            t_h = d["t_horas"].astype(float)
+            Xz = d["X_zoom"].astype(float)
+            Yz = d["Y_zoom"].astype(float)
+            Mz = d["mask_zoom"].astype(bool)
+            AU = d["data"].astype(float)
+            meta = json.loads(str(d["meta_json"])) if "meta_json" in d.files else {}
+
+        with np.load(v_path, allow_pickle=True) as d:
+            AV = d["data"].astype(float)
+
+        # Staggered C-grid: U/V may have ny+1 or nx+1; crop to tracer-grid mask shape.
+        ny_m, nx_m = Mz.shape
+        AU = AU[:, :ny_m, :nx_m]
+        AV = AV[:, :ny_m, :nx_m]
+
+        # Convertir coordenadas a km para los ejes
+        Xz_km = Xz / 1e3
+        Yz_km = Yz / 1e3
+
+        depth_txt = int(round(float(meta.get("depth_m", 110.0))))
+
+        # ── 5. Resolver directorio de grid y estaciones ──────────────────
+        grid_dir = None
+        if outdir_grid is not None:
+            grid_dir = Path(outdir_grid)
+        else:
+            bay_path = meta.get("paths", {}).get("bay")
+            if bay_path:
+                grid_dir = Path(bay_path)
+            else:
+                paths = get_iwbay_paths()
+                if scenario in paths["scenarios"]:
+                    grid_dir = Path(paths["scenarios"][scenario]) / paths["bay_dir"]
+
+        stations_plot = []
+        use_index_coords = False
+        if grid_dir is not None:
+            gpatt = grid_pattern or meta.get("grid_pattern", "grid.t*.nc")
+            gr = _open_mnc_or_raise(grid_dir, str(gpatt))
+            try:
+                stations = make_stations_from_grid(gr, j_centro=j_centro, radio=radio)
+                depth_grid = np.array(gr.variables["Depth"][:], dtype=float)
+                ny, nx = depth_grid.shape
+                XC = _as_2d_from_grid(gr, ("XC", "xC", "X", "x", "XG", "xG"), axis="x", ny=ny, nx=nx)
+                YC = _as_2d_from_grid(gr, ("YC", "yC", "Y", "y", "YG", "yG"), axis="y", ny=ny, nx=nx)
+
+                use_index_coords = _is_index_axis(Xz, nx) and _is_index_axis(Yz, ny)
+                xlo, xhi = float(np.min(Xz)), float(np.max(Xz))
+                ylo, yhi = float(np.min(Yz)), float(np.max(Yz))
+                for st in stations:
+                    i, j, lab, col = st
+                    col = col or "k"
+                    i, j = int(i), int(j)
+                    if use_index_coords:
+                        xs, ys = float(i), float(j)
+                    else:
+                        if XC is None or YC is None:
+                            continue
+                        xs, ys = float(XC[j, i]), float(YC[j, i])
+                    if (xlo <= xs <= xhi) and (ylo <= ys <= yhi):
+                        stations_plot.append((xs, ys, str(lab), str(col)))
+            finally:
+                _close_mnc(gr)
+
+        # ── 6. Normalización por promedio absoluto global ────────────────
+        # Se enmascaran los puntos de tierra antes de calcular el promedio.
+        mask3d = np.broadcast_to(Mz[np.newaxis, :, :], AU.shape)
+        AU_ocean = np.where(mask3d, np.nan, AU)
+        AV_ocean = np.where(mask3d, np.nan, AV)
+
+        for_U = float(np.nanmean(np.abs(AU_ocean)))
+        for_V = float(np.nanmean(np.abs(AV_ocean)))
+        AU_norm = AU / (for_U if np.isfinite(for_U) and for_U > 0.0 else 1.0)
+        AV_norm = AV / (for_V if np.isfinite(for_V) and for_V > 0.0 else 1.0)
+        print(
+            f"[{scenario}] Normalización mean|·| global  →  "
+            f"mean|ΔU| = {for_U:.4e} m/s   |   mean|ΔV| = {for_V:.4e} m/s"
+        )
+
+        # ── 7. Índices de tiempo ─────────────────────────────────────────
+        idxs = np.arange(0, AU_norm.shape[0], step_frames, dtype=int)
+        nplots = int(idxs.size)
+        if nplots == 0:
+            continue
+
+        ncols = min(max_cols, nplots)
+        ngroups = int(math.ceil(nplots / ncols))
+        nrows_total = ngroups * 2
+
+        # ── 8. Figura y GridSpec ─────────────────────────────────────────
+        fig = plt.figure(
+            figsize=(figsize_panel[0] * (ncols + 0.2), figsize_panel[1] * nrows_total)
+        )
+        gs = fig.add_gridspec(
+            nrows=nrows_total,
+            ncols=ncols + 1,
+            width_ratios=[1.0] * ncols + [0.05],
+            wspace=0.15,
+            hspace=0.22,
+        )
+
+        cmap = plt.get_cmap(cmap_name).copy()
+        cmap.set_bad(land_color)
+        lvls = np.linspace(-1.0, 1.0, int(levels))
+
+        axes_U = {}
+        axes_V = {}
+        caxes_U = {}
+        caxes_V = {}
+        ax_ref = None
+
+        for g in range(ngroups):
+            row_U = g * 2
+            row_V = g * 2 + 1
+            for c in range(ncols):
+                share = ax_ref if (ax_ref is not None and (sharex or sharey)) else None
+                ax = fig.add_subplot(
+                    gs[row_U, c],
+                    sharex=share if sharex else None,
+                    sharey=share if sharey else None,
+                )
+                axes_U[(g, c)] = ax
+                if ax_ref is None:
+                    ax_ref = ax
+                ax_v = fig.add_subplot(
+                    gs[row_V, c],
+                    sharex=ax_ref if sharex else None,
+                    sharey=ax_ref if sharey else None,
+                )
+                axes_V[(g, c)] = ax_v
+            caxes_U[g] = fig.add_subplot(gs[row_U, -1])
+            caxes_V[g] = fig.add_subplot(gs[row_V, -1])
+
+        # ── 9. Dibujar paneles ───────────────────────────────────────────
+        if xlim is not None:
+            xlo_vis, xhi_vis = float(xlim[0]) / 1e3, float(xlim[1]) / 1e3
+        else:
+            xlo_vis, xhi_vis = float(np.min(Xz_km)), float(np.max(Xz_km))
+        if ylim is not None:
+            ylo_vis, yhi_vis = float(ylim[0]) / 1e3, float(ylim[1]) / 1e3
+        else:
+            ylo_vis, yhi_vis = float(np.min(Yz_km)), float(np.max(Yz_km))
+
+        row_mappable_U = [None] * ngroups
+        row_mappable_V = [None] * ngroups
+
+        for k, tidx in enumerate(idxs):
+            g = k // ncols
+            c = k % ncols
+
+            for var_label, A_norm, ax, row_map in [
+                ("ΔU", AU_norm, axes_U[(g, c)], row_mappable_U),
+                ("ΔV", AV_norm, axes_V[(g, c)], row_mappable_V),
+            ]:
+                Z = np.where(Mz, np.nan, A_norm[tidx])
+                mp = ax.contourf(
+                    Xz_km, Yz_km, Z,
+                    levels=lvls, cmap=cmap, vmin=-1.0, vmax=1.0, extend="both"
+                )
+                if row_map[g] is None:
+                    row_map[g] = mp
+                ax.set_facecolor(land_color)
+
+                if show_mask_contour:
+                    ax.contour(Xz_km, Yz_km, Mz.astype(float), colors="black",
+                               linewidths=0.8, linestyles="--")
+
+                for xs, ys, lab, col in stations_plot:
+                    xs_km, ys_km = xs / 1e3, ys / 1e3
+                    if not (xlo_vis <= xs_km <= xhi_vis and ylo_vis <= ys_km <= yhi_vis):
+                        continue
+                    ax.scatter(xs_km, ys_km, s=marker_size, c=col,
+                               edgecolors="k", linewidths=0.45, zorder=6)
+                    ax.text(xs_km, ys_km, f" {lab}", color=col, fontsize=8,
+                            ha="left", va="center", zorder=7, clip_on=True)
+
+                ax.set_title(f"{var_label}  t={t_h[tidx]:.1f} h (idx={int(tidx)})", fontsize=9)
+                if c == 0:
+                    ax.set_ylabel("Y (km)")
+
+        # Ocultar paneles vacíos
+        for k in range(nplots, ngroups * ncols):
+            g = k // ncols
+            c = k % ncols
+            axes_U[(g, c)].axis("off")
+            axes_V[(g, c)].axis("off")
+
+        ax_ref.set_xlim(xlo_vis, xhi_vis)
+        ax_ref.set_ylim(ylo_vis, yhi_vis)
+
+        for g in range(ngroups):
+            is_last_group = (g == ngroups - 1)
+            for c in range(ncols):
+                ax_u = axes_U[(g, c)]
+                ax_v = axes_V[(g, c)]
+                ax_u.tick_params(labelbottom=False)
+                ax_u.set_xlabel("")
+                if not is_last_group:
+                    ax_v.tick_params(labelbottom=False)
+                    ax_v.set_xlabel("")
+                else:
+                    ax_v.set_xlabel("X (km)")
+                if c > 0:
+                    ax_u.tick_params(labelleft=False)
+                    ax_u.set_ylabel("")
+                    ax_v.tick_params(labelleft=False)
+                    ax_v.set_ylabel("")
+                else:
+                    ax_u.set_ylabel("Y (km)")
+                    ax_v.set_ylabel("Y (km)")
+
+        # ── 10. Colorbars ────────────────────────────────────────────────
+        for g in range(ngroups):
+            for mp, cax, label in [
+                (row_mappable_U[g], caxes_U[g], "ΔU / mean|ΔU|"),
+                (row_mappable_V[g], caxes_V[g], "ΔV / mean|ΔV|"),
+            ]:
+                if mp is None:
+                    cax.axis("off")
+                    continue
+                cb = fig.colorbar(mp, cax=cax, ticks=[-1.0, -0.5, 0.0, 0.5, 1.0])
+                cb.set_label(label, fontsize=8)
+                cb.ax.tick_params(labelsize=8)
+
+        fig.suptitle(
+            f"{scenario} • ΔU & ΔV zoom z={depth_txt} m • "
+            f"cada {step_frames} pasos • norm mean|·| global",
+            fontsize=12, y=0.998,
+        )
+        fig.subplots_adjust(top=0.96)
+
+        out_png = (
+            save_dir
+            / f"{scenario}_UV_zoom_z{depth_txt}m_norm_meanabs_step{step_frames}_contourf.png"
+        )
+        if save_fig:
+            fig.savefig(out_png, dpi=dpi)
+            out_paths.append(str(out_png))
+            print(f"[OK] Figura guardada: {out_png}")
+        if show_fig:
+            plt.show()
+        plt.close(fig)
+
+    return out_paths
+
+
+def graficar_uv_zoom_npz_quiver(
+    pattern_npz_U: str = "./npz_out/*_U_zoom_z110m.npz",
+    pattern_npz_V: str = "./npz_out/*_V_zoom_z110m.npz",
+    pattern_npz_T: str | None = "./npz_out/*_Temp_zoom_z110m.npz",
+    step_frames: int = 60,
+    max_cols: int = 4,
+    quiver_stride: int = 4,
+    scale: float | None = None,
+    scale_units: str = "inches",
+    bg_speed: bool = False,
+    cmap_speed: str = "viridis",
+    levels_speed: int = 51,
+    cmap_temp: str = "RdBu_r",
+    levels_temp: int = 101,
+    station_label_norm: str = "C",
+    quiverkey_U: float | None = None,
+    quiverkey_label: str | None = None,
+    y_quiver_max_km: float | None = 0.0,
+    speed_clip: float | None = None,
+    land_color: str = "#ece2c6",
+    arrow_color: str = "k",
+    sharex: bool = True,
+    sharey: bool = True,
+    outdir_grid: Path | str | None = None,
+    grid_pattern: str | None = None,
+    j_centro: int = _J_CENTRO_DEFAULT,
+    radio: int = _RADIO_DEFAULT,
+    show_mask_contour: bool = False,
+    marker_size: int = 24,
+    figsize_panel: tuple[float, float] = (4.1, 3.2),
+    xlim: tuple[float, float] | None = None,
+    ylim: tuple[float, float] | None = None,
+    save_dir: str | Path = "./figs",
+    dpi: int = 170,
+    save_fig: bool = True,
+    show_fig: bool = False,
+):
+    """
+    Genera figuras (una por escenario) con paneles quiver de (ΔU, ΔV).
+
+    Prioridad del fondo:
+      1. Temperatura normalizada (pattern_npz_T no es None y hay NPZ disponible).
+      2. Magnitud de velocidad (bg_speed=True).
+      3. Sin fondo (solo flechas sobre color de tierra).
+
+    Parámetros
+    ----------
+    pattern_npz_U / V  : glob a los NPZ de U y V.
+    pattern_npz_T      : glob a los NPZ de temperatura; None desactiva la capa.
+    step_frames        : cada cuántos índices de tiempo se toma un panel.
+    max_cols           : máximo de paneles por fila.
+    quiver_stride      : submuestreo espacial de las flechas (cada N puntos).
+    scale              : parámetro ``scale`` de ax.quiver() — None = auto.
+    scale_units        : ``scale_units`` de ax.quiver().
+    bg_speed           : si True y no hay temperatura, dibuja |v| de fondo.
+    cmap_speed         : colormap para el fondo de velocidad.
+    levels_speed       : niveles del contourf de velocidad.
+    cmap_temp          : colormap para el fondo de temperatura.
+    levels_temp        : niveles del contourf de temperatura.
+    station_label_norm : estación para normalizar ΔTemp (igual que en
+                         graficar_temp_zoom_npz_norm_estacion_c).
+    quiverkey_U        : valor (m/s) de la flecha de referencia; None → p90.
+    quiverkey_label    : etiqueta del quiverkey; None → auto.
+    arrow_color        : color de las flechas.
+    """
+    # ── 1. Cargar listas de NPZ ──────────────────────────────────────────
+    u_list = sorted(glob.glob(pattern_npz_U))
+    v_list = sorted(glob.glob(pattern_npz_V))
+    if not u_list:
+        raise FileNotFoundError(f"No encontré NPZ-U con patrón: {pattern_npz_U}")
+    if not v_list:
+        raise FileNotFoundError(f"No encontré NPZ-V con patrón: {pattern_npz_V}")
+    if step_frames <= 0:
+        raise ValueError("step_frames debe ser > 0.")
+    if max_cols <= 0:
+        raise ValueError("max_cols debe ser > 0.")
+
+    t_list = sorted(glob.glob(pattern_npz_T)) if pattern_npz_T else []
+
+    # ── 2. Extraer escenario de cada NPZ ────────────────────────────────
+    def _scenario_from_npz(p):
+        with np.load(p, allow_pickle=True) as d:
+            meta = json.loads(str(d["meta_json"])) if "meta_json" in d.files else {}
+        return str(meta.get("scenario", Path(p).name.split("_")[0]))
+
+    u_dict = {_scenario_from_npz(p): p for p in u_list}
+    v_dict = {_scenario_from_npz(p): p for p in v_list}
+    t_dict = {_scenario_from_npz(p): p for p in t_list}
+    scenarios = sorted(set(u_dict) & set(v_dict))
+    if not scenarios:
+        raise ValueError("No hay escenarios en común entre los NPZ de U y V.")
+
+    save_dir = Path(save_dir)
+    save_dir.mkdir(parents=True, exist_ok=True)
+
+    out_paths = []
+
+    for scenario in scenarios:
+        u_path = u_dict[scenario]
+        v_path = v_dict[scenario]
+
+        # ── 3. Cargar datos U / V ────────────────────────────────────────
+        with np.load(u_path, allow_pickle=True) as d:
+            t_h = d["t_horas"].astype(float)
+            Xz = d["X_zoom"].astype(float)
+            Yz = d["Y_zoom"].astype(float)
+            Mz = d["mask_zoom"].astype(bool)
+            AU = d["data"].astype(float)
+            meta = json.loads(str(d["meta_json"])) if "meta_json" in d.files else {}
+
+        with np.load(v_path, allow_pickle=True) as d:
+            AV = d["data"].astype(float)
+
+        ny_m, nx_m = Mz.shape
+        AU = AU[:, :ny_m, :nx_m]
+        AV = AV[:, :ny_m, :nx_m]
+
+        mask3d = np.broadcast_to(Mz[np.newaxis, :, :], AU.shape)
+        AU = np.where(mask3d, np.nan, AU)
+        AV = np.where(mask3d, np.nan, AV)
+
+        Xz_km = Xz / 1e3
+        Yz_km = Yz / 1e3
+        depth_txt = int(round(float(meta.get("depth_m", 110.0))))
+
+        # ── 3b. Cargar temperatura (opcional) ───────────────────────────
+        AT = None
+        if scenario in t_dict:
+            with np.load(t_dict[scenario], allow_pickle=True) as d:
+                AT = d["data"].astype(float)
+            AT = AT[:, :ny_m, :nx_m]
+            AT = np.where(mask3d, np.nan, AT)
+
+        # ── 4. Resolver estaciones ───────────────────────────────────────
+        grid_dir = None
+        if outdir_grid is not None:
+            grid_dir = Path(outdir_grid)
+        else:
+            bay_path = meta.get("paths", {}).get("bay")
+            if bay_path:
+                grid_dir = Path(bay_path)
+            else:
+                paths = get_iwbay_paths()
+                if scenario in paths["scenarios"]:
+                    grid_dir = Path(paths["scenarios"][scenario]) / paths["bay_dir"]
+
+        stations_plot = []
+        if grid_dir is not None:
+            gpatt = grid_pattern or meta.get("grid_pattern", "grid.t*.nc")
+            gr = _open_mnc_or_raise(grid_dir, str(gpatt))
+            try:
+                stations = make_stations_from_grid(gr, j_centro=j_centro, radio=radio)
+                depth_grid = np.array(gr.variables["Depth"][:], dtype=float)
+                ny, nx = depth_grid.shape
+                XC = _as_2d_from_grid(gr, ("XC", "xC", "X", "x", "XG", "xG"), axis="x", ny=ny, nx=nx)
+                YC = _as_2d_from_grid(gr, ("YC", "yC", "Y", "y", "YG", "yG"), axis="y", ny=ny, nx=nx)
+                use_index_coords = _is_index_axis(Xz, nx) and _is_index_axis(Yz, ny)
+                xlo, xhi = float(np.min(Xz)), float(np.max(Xz))
+                ylo, yhi = float(np.min(Yz)), float(np.max(Yz))
+                for st in stations:
+                    i, j, lab, col = st
+                    col = col or "k"
+                    i, j = int(i), int(j)
+                    if use_index_coords:
+                        xs, ys = float(i), float(j)
+                    else:
+                        if XC is None or YC is None:
+                            continue
+                        xs, ys = float(XC[j, i]), float(YC[j, i])
+                    if (xlo <= xs <= xhi) and (ylo <= ys <= yhi):
+                        stations_plot.append((xs, ys, str(lab), str(col)))
+            finally:
+                _close_mnc(gr)
+
+        # ── 5. Preparar submuestreo para quiver ──────────────────────────
+        s = int(quiver_stride)
+        Xq_km = Xz_km[::s]
+        Yq_km = Yz_km[::s]
+
+        speed_all = np.sqrt(AU**2 + AV**2)
+        ref_U = quiverkey_U
+        if ref_U is None:
+            ref_U = float(np.nanpercentile(speed_all, 90))
+        if not np.isfinite(ref_U) or ref_U <= 0.0:
+            ref_U = 0.01
+        ref_label = quiverkey_label or f"{ref_U:.3g} m/s"
+
+        # Rangos de velocidad para fondo (usados solo si bg_speed=True y AT es None)
+        vmax_speed = float(np.nanpercentile(speed_all, 99))
+        if not np.isfinite(vmax_speed) or vmax_speed <= 0.0:
+            vmax_speed = 1.0
+        lvls_speed = np.linspace(0.0, vmax_speed, int(levels_speed))
+
+        # Normalización de temperatura por máximo en estación `station_label_norm`
+        temp_norm_factor = 1.0
+        lvls_temp = np.linspace(-1.0, 1.0, int(levels_temp))
+        if AT is not None:
+            st_norm = [s_ for s_ in stations_plot if s_[2] == str(station_label_norm)]
+            if st_norm:
+                xs_n, ys_n = float(st_norm[0][0]), float(st_norm[0][1])
+                ix_n = int(np.argmin(np.abs(Xz - xs_n)))
+                iy_n = int(np.argmin(np.abs(Yz - ys_n)))
+            else:
+                ix_n, iy_n = AT.shape[2] // 2, AT.shape[1] // 2
+            temp_norm_factor = float(np.nanmax(np.abs(AT[:, iy_n, ix_n])))
+            if not np.isfinite(temp_norm_factor) or temp_norm_factor <= 0.0:
+                temp_norm_factor = 1.0
+            AT_norm = AT / temp_norm_factor
+            print(
+                f"[{scenario}] quiver+Temp  →  ref_v = {ref_U:.4e} m/s  |  "
+                f"norm_T (est. {station_label_norm}) = {temp_norm_factor:.4e} °C"
+            )
+        else:
+            AT_norm = None
+            print(
+                f"[{scenario}] quiver  →  ref = {ref_U:.4e} m/s  |  "
+                f"vmax_speed(p99) = {vmax_speed:.4e} m/s"
+            )
+
+        # Decidir qué se usa como fondo
+        use_temp_bg = AT_norm is not None
+        use_speed_bg = (not use_temp_bg) and bg_speed
+
+        # ── 6. Índices de tiempo ─────────────────────────────────────────
+        idxs = np.arange(0, AU.shape[0], step_frames, dtype=int)
+        nplots = int(idxs.size)
+        if nplots == 0:
+            continue
+
+        ncols = min(max_cols, nplots)
+        nrows = int(math.ceil(nplots / ncols))
+
+        # ── 7. Figura ────────────────────────────────────────────────────
+        fig = plt.figure(
+            figsize=(figsize_panel[0] * (ncols + 0.2), figsize_panel[1] * nrows)
+        )
+        gs = fig.add_gridspec(
+            nrows=nrows,
+            ncols=ncols + 1,
+            width_ratios=[1.0] * ncols + [0.05],
+            wspace=0.15,
+            hspace=0.22,
+        )
+        axes = np.empty((nrows, ncols), dtype=object)
+        caxes = np.empty((nrows,), dtype=object)
+        ax_ref = None
+        for rr in range(nrows):
+            for cc in range(ncols):
+                share_ax = ax_ref if (ax_ref is not None and (sharex or sharey)) else None
+                ax = fig.add_subplot(
+                    gs[rr, cc],
+                    sharex=share_ax if sharex else None,
+                    sharey=share_ax if sharey else None,
+                )
+                axes[rr, cc] = ax
+                if ax_ref is None:
+                    ax_ref = ax
+            caxes[rr] = fig.add_subplot(gs[rr, -1])
+
+        cmap_sp = plt.get_cmap(cmap_speed).copy()
+        cmap_sp.set_bad(land_color)
+        cmap_tp = plt.get_cmap(cmap_temp).copy()
+        cmap_tp.set_bad(land_color)
+
+        if xlim is not None:
+            xlo_vis, xhi_vis = float(xlim[0]) / 1e3, float(xlim[1]) / 1e3
+        else:
+            xlo_vis, xhi_vis = float(np.min(Xz_km)), float(np.max(Xz_km))
+        if ylim is not None:
+            ylo_vis, yhi_vis = float(ylim[0]) / 1e3, float(ylim[1]) / 1e3
+        else:
+            ylo_vis, yhi_vis = float(np.min(Yz_km)), float(np.max(Yz_km))
+
+        row_mappables = [None] * nrows
+
+        # ── 8. Dibujar paneles ───────────────────────────────────────────
+        for k, tidx in enumerate(idxs):
+            r = k // ncols
+            c = k % ncols
+            ax = axes[r, c]
+            ax.set_facecolor(land_color)
+
+            Ut = AU[tidx]
+            Vt = AV[tidx]
+
+            # Fondo: temperatura (prioridad) o velocidad
+            if use_temp_bg:
+                mp = ax.contourf(
+                    Xz_km, Yz_km, AT_norm[tidx],
+                    levels=lvls_temp, cmap=cmap_tp,
+                    vmin=-1.0, vmax=1.0, extend="both"
+                )
+                if row_mappables[r] is None:
+                    row_mappables[r] = mp
+            elif use_speed_bg:
+                spd = np.sqrt(Ut**2 + Vt**2)
+                mp = ax.contourf(
+                    Xz_km, Yz_km, spd,
+                    levels=lvls_speed, cmap=cmap_sp,
+                    vmin=0.0, vmax=vmax_speed, extend="max"
+                )
+                if row_mappables[r] is None:
+                    row_mappables[r] = mp
+
+            # Quiver submuestreado
+            Uq = Ut[::s, ::s]
+            Vq = Vt[::s, ::s]
+            Xq2, Yq2 = np.meshgrid(Xq_km, Yq_km)
+
+            # Máscara: tierra + límite Y
+            valid = np.isfinite(Uq) & np.isfinite(Vq)
+            if y_quiver_max_km is not None:
+                valid &= (Yq2 <= float(y_quiver_max_km))
+
+            # Clamp de magnitud para no dibujar flechas gigantes
+            if speed_clip is not None and float(speed_clip) > 0.0:
+                spd_q = np.sqrt(Uq**2 + Vq**2)
+                ratio = np.where(spd_q > float(speed_clip),
+                                 float(speed_clip) / np.where(spd_q > 0, spd_q, 1.0),
+                                 1.0)
+                Uq = Uq * ratio
+                Vq = Vq * ratio
+
+            qv_kwargs = dict(scale_units=scale_units, angles="xy")
+            if scale is not None:
+                qv_kwargs["scale"] = scale
+            ax.quiver(
+                Xq2[valid], Yq2[valid],
+                Uq[valid], Vq[valid],
+                color=arrow_color, **qv_kwargs
+            )
+
+            if show_mask_contour:
+                ax.contour(Xz_km, Yz_km, Mz.astype(float), colors="black",
+                           linewidths=0.8, linestyles="--")
+
+            for xs, ys, lab, col in stations_plot:
+                xs_km, ys_km = xs / 1e3, ys / 1e3
+                if not (xlo_vis <= xs_km <= xhi_vis and ylo_vis <= ys_km <= yhi_vis):
+                    continue
+                ax.scatter(xs_km, ys_km, s=marker_size, c=col,
+                           edgecolors="k", linewidths=0.45, zorder=6)
+                ax.text(xs_km, ys_km, f" {lab}", color=col, fontsize=8,
+                        ha="left", va="center", zorder=7, clip_on=True)
+
+            ax.set_title(f"t={t_h[tidx]:.1f} h (idx={int(tidx)})", fontsize=9)
+
+        # Ocultar paneles vacíos
+        for k in range(nplots, nrows * ncols):
+            r = k // ncols
+            c = k % ncols
+            axes[r, c].axis("off")
+
+        ax_ref.set_xlim(xlo_vis, xhi_vis)
+        ax_ref.set_ylim(ylo_vis, yhi_vis)
+
+        # Etiquetas y tick visibility
+        for r in range(nrows):
+            for c in range(ncols):
+                ax = axes[r, c]
+                if r < nrows - 1:
+                    ax.tick_params(labelbottom=False)
+                    ax.set_xlabel("")
+                else:
+                    ax.set_xlabel("X (km)")
+                if c == 0:
+                    ax.set_ylabel("Y (km)")
+                else:
+                    ax.tick_params(labelleft=False)
+                    ax.set_ylabel("")
+
+        # ── 9. Colorbars y quiverkey ─────────────────────────────────────
+        for r in range(nrows):
+            cax = caxes[r]
+            if row_mappables[r] is not None:
+                cb = fig.colorbar(row_mappables[r], cax=cax)
+                if use_temp_bg:
+                    cb.set_label(f"ΔTemp norm. (est. {station_label_norm})", fontsize=8)
+                    cb.set_ticks([-1.0, -0.5, 0.0, 0.5, 1.0])
+                else:
+                    cb.set_label("|v| (m/s)", fontsize=8)
+                cb.ax.tick_params(labelsize=8)
+            else:
+                cax.axis("off")
+
+        # Quiverkey en el primer panel activo
+        ax0 = axes[0, 0]
+        qv_ref_kwargs = dict(scale_units=scale_units, angles="xy", color=arrow_color)
+        if scale is not None:
+            qv_ref_kwargs["scale"] = scale
+        x_key = xlo_vis + 0.75 * (xhi_vis - xlo_vis)
+        y_key = yhi_vis - 0.05 * (yhi_vis - ylo_vis)
+        ax0.quiverkey(
+            ax0.quiver(
+                [x_key], [y_key], [ref_U], [0.0],
+                **qv_ref_kwargs
+            ),
+            X=0.78, Y=0.96,
+            U=ref_U,
+            label=ref_label,
+            labelpos="E",
+            fontproperties={"size": 7},
+            coordinates="axes",
+        )
+
+        bg_tag = "T" if use_temp_bg else ("spd" if use_speed_bg else "noFondo")
+        fig.suptitle(
+            f"{scenario} • (ΔU, ΔV) quiver z={depth_txt} m • "
+            f"cada {step_frames} pasos • stride={quiver_stride} • fondo={bg_tag}",
+            fontsize=12, y=0.998,
+        )
+        fig.subplots_adjust(top=0.96)
+
+        out_png = (
+            save_dir
+            / f"{scenario}_UV_zoom_z{depth_txt}m_quiver_{bg_tag}_step{step_frames}_s{quiver_stride}.png"
         )
         if save_fig:
             fig.savefig(out_png, dpi=dpi)
@@ -4132,10 +5799,14 @@ def ke_time_series_from_mnc_state(
         y_c = slice(j0, j1b)
 
         # hFac y métricas horizontales
-        hC = np.asarray(gr.variables["hFacC"][nz_sel, y_c, x_slice], dtype=float)
-        hW = np.asarray(gr.variables["hFacW"][nz_sel, y_c, x_u], dtype=float)
-        hS = np.asarray(gr.variables["hFacS"][nz_sel, y_v, x_slice], dtype=float)
-        area = np.asarray(gr.variables["rAc"][y_c, x_slice], dtype=float)
+        _hFacC_name = _pick_var(gr, ("hFacC", "HFacC"))
+        _hFacW_name = _pick_var(gr, ("hFacW", "HFacW"))
+        _hFacS_name = _pick_var(gr, ("hFacS", "HFacS"))
+        _rA_name    = _pick_var(gr, ("rAc",   "rA"))
+        hC = np.asarray(gr.variables[_hFacC_name][nz_sel, y_c, x_slice], dtype=float)
+        hW = np.asarray(gr.variables[_hFacW_name][nz_sel, y_c, x_u], dtype=float)
+        hS = np.asarray(gr.variables[_hFacS_name][nz_sel, y_v, x_slice], dtype=float)
+        area = np.asarray(gr.variables[_rA_name][y_c, x_slice], dtype=float)
 
         # U/V/W
         U_blk = np.asarray(nc_state.variables[var_u][:, nz_sel, y_c, x_u])
@@ -6435,7 +8106,8 @@ def plot_uvw_hov_with_vertical_mode_multi_station_from_npz(
 
             if r == len(idx_and_labels) - 1:
                 ax_hov.set_xlabel("Tiempo (h)")
-            ax_hov.set_ylabel("Profundidad (m)")
+            ax_hov.set_ylabel("")
+            ax_hov.tick_params(labelleft=False)
             ax_hov.set_title(f"{title_prefix} est. {label} • {fname}")
 
             if normalize_station_max:
@@ -6529,7 +8201,11 @@ def plot_uvw_theta_anom_with_vertical_mode_multi_station_from_npz(
     positive_contour_lw: float = 1.8,
     positive_contour_color: str = "0.35",
     fig_width: float = 24.0,
-    row_height: float = 3.2
+    row_height: float = 3.2,
+    save_fig: bool = False,
+    save_dir: str | Path = "./figs",
+    dpi: int = 170,
+    save_fmt: str = "pdf",
 ):
     """
     Grafica modos verticales + Hovmöller de U, V, W y anomalía de temperatura por estación.
@@ -6750,6 +8426,7 @@ def plot_uvw_theta_anom_with_vertical_mode_multi_station_from_npz(
                 if (not np.isfinite(z_scale)) or z_scale <= 0.0:
                     z_scale = 1.0
                 Z = Z / z_scale
+                print(f"  [{scenario}] est. {label} | {fname:5s}: max|·| = {z_scale:.4e}")
 
             vvmin, vvmax = _limits(Z, lo_in, hi_in, sym_local)
             levels_i = np.linspace(vvmin, vvmax, 61)
@@ -6774,17 +8451,30 @@ def plot_uvw_theta_anom_with_vertical_mode_multi_station_from_npz(
 
             if r == len(idx_and_labels) - 1:
                 ax_hov.set_xlabel("Tiempo (h)")
-            ax_hov.set_ylabel("Profundidad (m)")
+            ax_hov.set_ylabel("")
+            ax_hov.tick_params(labelleft=False)
             ax_hov.set_title(f"{title_prefix} est. {label} • {fname}")
 
-            if normalize_station_max:
-                cbar_label = f"{fname} / max|{fname}|"
-            else:
-                cbar_label = f"{fname} ({source})"
-            fig.colorbar(pcm, ax=ax_hov, label=cbar_label, shrink=0.98, pad=0.02)
+            # Colorbar solo en las dos últimas columnas de datos (W y Theta)
+            if cidx >= len(fields) - 1:
+                if normalize_station_max:
+                    cbar_label = f"{fname} / max|{fname}|"
+                else:
+                    cbar_label = f"{fname} ({source})"
+                cb = fig.colorbar(pcm, ax=ax_hov, label=cbar_label, shrink=0.98, pad=0.02)
+                cb.ax.yaxis.set_major_formatter(
+                    plt.matplotlib.ticker.FormatStrFormatter("%.1f")
+                )
 
     fig.suptitle(f"{scenario} • {source} • Hovmöller UVW + Theta por estaciones", y=0.995)
     plt.tight_layout()
+    if save_fig:
+        save_dir = Path(save_dir)
+        save_dir.mkdir(parents=True, exist_ok=True)
+        stations_str = "_".join(str(s) for s in stations)
+        out_png = save_dir / f"{scenario}_{source}_hovUVWTheta_stations_{stations_str}.{save_fmt}"
+        fig.savefig(out_png, dpi=dpi, bbox_inches="tight", format=save_fmt)
+        print(f"[OK] Figura guardada: {out_png}")
     plt.show()
     return fig, axes
 
@@ -6931,7 +8621,7 @@ def plot_anom_timeseries_and_spectrum_across_scenarios(
         dt_s = dt_h * 3600.0
         freqs = np.fft.rfftfreq(N, d=dt_s)        # Hz
         Y = np.fft.rfft(yw)
-        PSD = (np.abs(Y)**2) / (U * (1.0/dt_s))   # densidad (unidades^2/Hz) aproximada
+        PSD = (np.abs(Y)**2) / (U * (1.0/dt_s)) * 3600.0   # °C² cph⁻¹
 
         # convertir a ciclos por hora
         f_cph = freqs * 3600.0
@@ -6940,7 +8630,7 @@ def plot_anom_timeseries_and_spectrum_across_scenarios(
     ax_sp.set_xlim(0.0, freq_cph_max)
     ax_sp.set_yscale("log")
     ax_sp.set_xlabel("Frecuencia (ciclos/hora)")
-    ax_sp.set_ylabel("PSD (°C²/cph aprox.)")
+    ax_sp.set_ylabel("PSD (°C² cph⁻¹)")
     ax_sp.set_title("Espectro de anomalías (serie a profundidad fija)")
     ax_sp.grid(True, which="both", ls=":")
     if seiche_freq_cph is not None:
@@ -7056,7 +8746,7 @@ def plot_anom_timeseries_and_spectrum_all_stations(
 
         freqs = np.fft.rfftfreq(N, d=dt_s)   # Hz
         Yf = np.fft.rfft(yw)
-        PSD = (np.abs(Yf)**2) / (U * (1.0/dt_s))  # ~unid^2/Hz
+        PSD = (np.abs(Yf)**2) / (U * (1.0/dt_s)) * 3600.0  # var² cph⁻¹
 
         f_cph = freqs * 3600.0
         col = colors[k] if colors[k] else None
@@ -7065,7 +8755,7 @@ def plot_anom_timeseries_and_spectrum_all_stations(
     ax_sp.set_xlim(0.0, float(freq_cph_max))
     ax_sp.set_yscale("log")
     ax_sp.set_xlabel("Frecuencia (ciclos/hora)")
-    ax_sp.set_ylabel(f"PSD ({varname}²/cph aprox.)")
+    ax_sp.set_ylabel(f"PSD ({varname}² cph⁻¹)")
     ax_sp.set_title("Espectro por estación")
     ax_sp.grid(True, which="both", ls=":", alpha=0.6)
     if seiche_freq_cph is not None:
@@ -8958,3 +10648,345 @@ def guardar_rho_para_escenarios(
                 tRef_vec=cfg["tRef"],
                 sRef_vec=cfg.get("sRef")
             )
+
+
+# ═══════════════════════════════════════════════════════════════
+# ENERGÍA: PE barotropa + APE baroclinica (EOS lineal)
+# ═══════════════════════════════════════════════════════════════
+
+def barotropic_pe_series(eta, area, rho0=1035.0, g=9.81, mask=None):
+    """
+    PE barotropa: 0.5 * rho0 * g * ∫∫ η² dA
+
+    Parámetros
+    ----------
+    eta  : (nt, ny, nx) superficie libre [m]
+    area : (ny, nx) área de celda [m²]
+    rho0 : densidad de referencia [kg/m³]
+    g    : gravedad [m/s²]
+    mask : (ny, nx) bool — True en celdas a excluir (tierra)
+
+    Retorna
+    -------
+    pe_bt : (nt,) PE barotropa integrada [J]
+    """
+    eta  = np.asarray(eta, dtype=float)
+    area = np.asarray(area, dtype=float)
+    eta2 = eta ** 2
+    if mask is not None:
+        eta2 = np.where(np.asarray(mask, dtype=bool)[None], 0.0, eta2)
+    else:
+        eta2 = np.nan_to_num(eta2, nan=0.0)
+    pe_bt = np.einsum("tyx,yx->t", eta2, area, optimize=True)
+    return 0.5 * float(rho0) * float(g) * pe_bt
+
+
+def baroclinic_ape_series(rho_anom, z_centers, drF, area, hFacC=None, g=9.81):
+    """
+    APE baroclinica: g * ∫∫∫ ρ_anom · z dV
+
+    Parámetros
+    ----------
+    rho_anom  : (nt, nz, ny, nx) anomalía de densidad [kg/m³]
+               (= ρ − ρ_ref, con la EOS lineal)
+    z_centers : (nz,) coordenadas verticales de centro [m, negativas]
+    drF       : (nz,) espesores de celda [m]
+    area      : (ny, nx) área de celda [m²]
+    hFacC     : (nz, ny, nx) fracción abierta; si None asume 1
+    g         : gravedad [m/s²]
+
+    Retorna
+    -------
+    ape : (nt,) APE integrada [J]
+    """
+    rho_anom  = np.asarray(rho_anom, dtype=float)
+    z_centers = np.asarray(z_centers, dtype=float)
+    drF       = np.asarray(drF, dtype=float)
+    area      = np.asarray(area, dtype=float)
+
+    vol_3d = drF[:, None, None] * area[None, :, :]   # (nz, ny, nx)
+    if hFacC is not None:
+        vol_3d = vol_3d * np.asarray(hFacC, dtype=float)
+
+    zvol = z_centers[:, None, None] * vol_3d          # (nz, ny, nx)
+    rho0 = np.nan_to_num(rho_anom, nan=0.0)
+    ape  = np.einsum("tzyx,zyx->t", rho0, zvol, optimize=True)
+    return float(g) * ape
+
+
+def _pe_ape_from_mnc_state(nc_state, gr,
+                            nz_sel, y_slice, x_slice,
+                            tRef_vec, sRef_vec,
+                            rhoNil, tAlpha, sBeta,
+                            rho0=1035.0, g=9.81,
+                            ny_block=64):
+    """
+    Calcula PE_BT(t) y APE(t) leyendo de archivos MNC.
+
+    La densidad se computa desde la EOS lineal usando Temp (y Salt si sBeta≠0)
+    del archivo de estado, para ser consistente con el modelo.
+
+    Retorna
+    -------
+    t      : (nt,) tiempo en segundos
+    pe_bt  : (nt,) PE barotropa [J]
+    ape    : (nt,) APE baroclinica [J]
+    """
+    # ── coordenadas y grilla ──────────────────────────────────
+    Z   = np.array(gr.variables["Z"][:],   dtype=float)       # (nz,)
+    drF = np.array(gr.variables["drF"][:], dtype=float)       # (nz,)
+
+    nz_all = Z.shape[0]
+    nz_s   = _normalize_slice(nz_sel,  nz_all)
+
+    Z_sel   = Z[nz_s]
+    drF_sel = drF[nz_s]
+
+    _rA_name    = _pick_var(gr, ("rAc",   "rA"))
+    _hFacC_name = _pick_var(gr, ("hFacC", "HFacC"))
+    area  = np.array(gr.variables[_rA_name][y_slice, x_slice], dtype=float)  # (ny, nx)
+    hFacC = np.array(gr.variables[_hFacC_name][nz_s, y_slice, x_slice], dtype=float)
+
+    # Máscara de tierra en la superficie para PE_BT
+    hFac_sfc = np.array(gr.variables[_hFacC_name][0, y_slice, x_slice], dtype=float)
+    mask_land = (hFac_sfc == 0.0)
+
+    # ── tiempo ────────────────────────────────────────────────
+    t = np.array(nc_state.variables["T"][:], dtype=float)
+    nt = t.shape[0]
+
+    # ── PE barotropa (no requiere bucle por bloque) ────────────
+    eta = np.array(nc_state.variables["Eta"][:, y_slice, x_slice], dtype=float)
+    pe_bt = barotropic_pe_series(eta, area, rho0=rho0, g=g, mask=mask_land)
+
+    # ── APE baroclinica por bloques espaciales ─────────────────
+    ny, nx = area.shape
+    ape_acc = np.zeros(nt, dtype=np.float64)
+
+    # Referencias escalares o vectores por nivel
+    tRef_is_scalar = np.ndim(tRef_vec) == 0
+    sRef_is_scalar = (sRef_vec is None) or (np.ndim(sRef_vec) == 0)
+
+    for j0 in range(0, ny, ny_block):
+        j1      = min(ny, j0 + ny_block)
+        j_gl0   = (y_slice.start or 0) + j0
+        j_gl1   = (y_slice.start or 0) + j1
+        j_blk   = slice(j_gl0, j_gl1)
+
+        T_blk = np.array(nc_state.variables["Temp"][:, nz_s, j_blk, x_slice], dtype=float)
+        if sBeta != 0.0:
+            S_blk = np.array(nc_state.variables["S"][:, nz_s, j_blk, x_slice], dtype=float)
+        else:
+            S_blk = None
+
+        # Armar referencias 4D compatibles con (nt, nz, ny_blk, nx)
+        nz_b = T_blk.shape[1]
+        if tRef_is_scalar:
+            tR4d = float(tRef_vec)
+        else:
+            tR4d = _fit_ref_to_nz(tRef_vec, nz_b, "tRef").reshape(1, -1, 1, 1)
+
+        if sRef_is_scalar or sRef_vec is None:
+            sR4d = 0.0 if sRef_vec is None else float(sRef_vec)
+        else:
+            sR4d = _fit_ref_to_nz(sRef_vec, nz_b, "sRef").reshape(1, -1, 1, 1)
+
+        rho_blk  = _compute_rho(T_blk, S_blk, tR4d, sR4d, rhoNil, tAlpha, sBeta)
+        rho_anom = rho_blk - rhoNil     # anomalía respecto a ρ_nil
+
+        area_blk  = area[j0:j1, :]
+        hFacC_blk = hFacC[: , j0:j1, :]
+
+        ape_acc += baroclinic_ape_series(rho_anom, Z_sel, drF_sel, area_blk,
+                                         hFacC=hFacC_blk, g=g)
+
+    return t, pe_bt, ape_acc
+
+
+def guardar_energy_series_npz_etapas(
+    scenario_root,
+    scenario_label: str,
+    tRef_vec,
+    sRef_vec=None,
+    tAlpha: float = 2e-4,
+    sBeta: float = 0.0,
+    rhoNil: float = 1035.0,
+    subdir_bay: str = "run_expand",
+    subdir_nobay: str = "run_expand_nobay",
+    mnc_glob: str = "mnc_00*",
+    stage_patterns=("state.0000000000.t*.nc", "state.0000007200.t*.nc"),
+    grid_pattern: str = "grid.t*.nc",
+    nz_sel: slice = slice(None),
+    y_slice: slice = slice(None),
+    x_slice: slice = slice(None),
+    ny_block: int = 64,
+    rho0: float = 1035.0,
+    g: float = 9.81,
+    save_dir=None,
+    out_name: str | None = None,
+    tol_time: float = 1e-7,
+    ke_npz_path=None,
+):
+    """
+    Calcula y guarda series de tiempo de KE, PE_BT y APE para bay y nobay.
+
+    La densidad para APE, PE_BT y (opcionalmente) KE se computa mediante la EOS lineal:
+      ρ = rhoNil * (1 - tAlpha*(T - tRef) + sBeta*(S - sRef))
+
+    Parámetros
+    ----------
+    ke_npz_path : Path | str | None
+        Si se proporciona, KE se carga desde este NPZ pre-calculado (que debe contener
+        'ke_bay', 'ke_nobay', 'time_bay', 'time_nobay') en lugar de calcularse con rho0
+        constante. Esto permite usar KE = 0.5*∫ρ(u²+v²+w²)dV con densidad completa
+        ρ = ρ_ref + ρ_anom.  Si es None, KE se calcula con rho0 constante (Boussinesq).
+
+    Archivo NPZ de salida contiene:
+      t_seconds, t_horas,
+      ke_bay, ke_nobay,
+      pe_bt_bay, pe_bt_nobay,
+      ape_bay,   ape_nobay,
+      meta_json
+    """
+    scenario_root = Path(scenario_root)
+    if save_dir is None:
+        save_dir = Path(__file__).resolve().parent
+    save_dir = Path(save_dir)
+    save_dir.mkdir(parents=True, exist_ok=True)
+
+    def _open_first(patterns):
+        for patt in patterns:
+            full = str(scenario_root / patt)
+            if glob.glob(full):
+                return MIT.mnc_files(full)
+        raise FileNotFoundError(
+            f"No encontré archivos MNC para {scenario_label}.\n"
+            f"Patrones intentados:\n  " + "\n  ".join(patterns) +
+            f"\nEn: {scenario_root}"
+        )
+
+    gr = _open_first([
+        f"{subdir_bay}/{mnc_glob}/{grid_pattern}",
+        f"{subdir_bay}/**/{grid_pattern}",
+    ])
+
+    # Normalizar slices con dimensiones reales del grid
+    _rA_name = _pick_var(gr, ("rAc", "rA"))
+    nz_all = gr.variables["Z"][:].shape[0]
+    ny_all = gr.variables[_rA_name][:].shape[0]
+    nx_all = gr.variables[_rA_name][:].shape[1]
+    nz_s = _normalize_slice(nz_sel, nz_all)
+    y_s  = _normalize_slice(y_slice, ny_all)
+    x_s  = _normalize_slice(x_slice, nx_all)
+
+    # Acumular por etapa
+    tb_list, tnb_list = [], []
+    ke_b_list, ke_nb_list = [], []   # solo se usan si ke_npz_path is None
+    pe_b_list, pe_nb_list = [], []
+    ape_b_list, ape_nb_list = [], []
+
+    try:
+        for patt in stage_patterns:
+            nc_b = _open_first([f"{subdir_bay}/{mnc_glob}/{patt}",
+                                 f"{subdir_bay}/**/{patt}"])
+            nc_n = _open_first([f"{subdir_nobay}/{mnc_glob}/{patt}",
+                                 f"{subdir_nobay}/**/{patt}"])
+
+            try:
+                for nc, tb_l, ke_l, pe_l, ape_l in (
+                    (nc_b, tb_list, ke_b_list, pe_b_list, ape_b_list),
+                    (nc_n, tnb_list, ke_nb_list, pe_nb_list, ape_nb_list),
+                ):
+                    t_stage, pe_bt_stage, ape_stage = _pe_ape_from_mnc_state(
+                        nc, gr,
+                        nz_sel=nz_s, y_slice=y_s, x_slice=x_s,
+                        tRef_vec=tRef_vec, sRef_vec=sRef_vec,
+                        rhoNil=rhoNil, tAlpha=tAlpha, sBeta=sBeta,
+                        rho0=rho0, g=g, ny_block=ny_block,
+                    )
+                    tb_l.append(t_stage)
+                    pe_l.append(pe_bt_stage)
+                    ape_l.append(ape_stage)
+                    # KE: solo calcular aquí si no se proporciona NPZ externo
+                    if ke_npz_path is None:
+                        _, ke_stage = ke_time_series_from_mnc_state(
+                            nc, gr,
+                            nz_sel=nz_s, y_slice=y_s, x_slice=x_s,
+                            ny_block=ny_block, rho0=rho0,
+                        )
+                        ke_l.append(ke_stage)
+            finally:
+                nc_b.close()
+                nc_n.close()
+    finally:
+        gr.close()
+
+    t_bay,  pe_bay    = _concat_time_and_data(tb_list,   pe_b_list)
+    t_nobay, pe_nobay = _concat_time_and_data(tnb_list,  pe_nb_list)
+    _,       ape_bay  = _concat_time_and_data(tb_list,   ape_b_list)
+    _,       ape_nobay= _concat_time_and_data(tnb_list,  ape_nb_list)
+
+    # KE: desde NPZ pre-calculado (densidad completa) o desde EOS lineal con rho0
+    if ke_npz_path is not None:
+        _kd = np.load(ke_npz_path)
+        t_ke_b  = np.asarray(_kd["time_bay"],   dtype=np.float64)
+        t_ke_nb = np.asarray(_kd["time_nobay"], dtype=np.float64)
+        ke_bay   = np.interp(t_bay,   t_ke_b,  np.asarray(_kd["ke_bay"],   dtype=np.float64))
+        ke_nobay = np.interp(t_nobay, t_ke_nb, np.asarray(_kd["ke_nobay"], dtype=np.float64))
+        print(f"  [KE] Cargado desde {Path(ke_npz_path).name} (densidad completa ρ = ρ_ref + ρ_anom)")
+    else:
+        _, ke_bay   = _concat_time_and_data(tb_list,   ke_b_list)
+        _, ke_nobay = _concat_time_and_data(tnb_list,  ke_nb_list)
+
+    # Alinear tiempos bay/nobay para PE y APE
+    if not (t_bay.shape == t_nobay.shape and
+            np.all(np.abs(t_bay - t_nobay) <= tol_time)):
+        print(f"[AVISO] Tiempos bay/nobay difieren; interpolando nobay a tiempos de bay.")
+        ke_nobay  = np.interp(t_bay, t_nobay, ke_nobay)
+        pe_nobay  = np.interp(t_bay, t_nobay, pe_nobay)
+        ape_nobay = np.interp(t_bay, t_nobay, ape_nobay)
+    t_common = t_bay
+
+    if out_name is None:
+        out_name = f"{scenario_label}_energy_series.npz"
+
+    meta = {
+        "scenario": scenario_label,
+        "root": str(scenario_root),
+        "subdir_bay": subdir_bay,
+        "subdir_nobay": subdir_nobay,
+        "stage_patterns": list(stage_patterns),
+        "nz_sel": [nz_s.start, nz_s.stop, nz_s.step],
+        "y_slice": [y_s.start,  y_s.stop,  y_s.step],
+        "x_slice": [x_s.start,  x_s.stop,  x_s.step],
+        "rho0": float(rho0), "rhoNil": float(rhoNil),
+        "tAlpha": float(tAlpha), "sBeta": float(sBeta),
+        "g": float(g),
+        "units": {"t": "s", "ke": "J", "pe_bt": "J", "ape": "J"},
+        "ke_source": (
+            str(ke_npz_path) if ke_npz_path is not None
+            else "rho0_constante"
+        ),
+        "note": (
+            "KE = 0.5*∫ρ(u²+v²+w²)dV con ρ = ρ_ref + ρ_anom (de NPZ pre-calculado). "
+            if ke_npz_path is not None else
+            "KE usa rho0 constante (aproximación de Boussinesq). "
+            "APE = g * sum(rho_anom * z * vol), rho_anom de EOS lineal."
+        ),
+    }
+
+    out_path = save_dir / out_name
+    np.savez_compressed(
+        out_path,
+        t_seconds  = t_common.astype(np.float64),
+        t_horas    = (t_common / 3600.0).astype(np.float64),
+        ke_bay     = ke_bay.astype(np.float64),
+        ke_nobay   = ke_nobay.astype(np.float64),
+        pe_bt_bay  = pe_bay.astype(np.float64),
+        pe_bt_nobay= pe_nobay.astype(np.float64),
+        ape_bay    = ape_bay.astype(np.float64),
+        ape_nobay  = ape_nobay.astype(np.float64),
+        meta_json  = np.array(json.dumps(meta, ensure_ascii=False)),
+    )
+    print(f"[OK] Guardado: {out_path}")
+    return out_path

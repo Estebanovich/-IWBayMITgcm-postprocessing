@@ -1,0 +1,118 @@
+
+\documentclass[main.tex]{subfiles}
+\usepackage{amsmath}
+\begin{document}
+
+
+\section{Motivos en el estudio de las ondas internas}
+En el interior del estratificado océano se despliegan movimientos oscilantes y ocultos de nuestras miradas superficiales, llamadas ondas internas u ondas internas gravitacionales. Ante una perturbación, la fuerza boyante oscila la parcela de agua de densidad característica deplazandose hacia arriba  y abajo \cite{talley2011descriptive}. La génesis y el tipo de las ondas internas se da primordialmente por la interacción de las mareas (marea interna) \cite{aslam2018internal} o por el viento superficial (onda interna gravitacional) con la interacción del cambio abruto de topografía \cite{ramos2023high}. En las regiones polares existen evidencias, ; . así mismo las oscilaciones dentro de un cuerpo de agua cerrado o semicerrado que está estratificado generan seiches internos (ondas internas) \cite{cushman2005influence, medjdoub2021laboratory},. El flujo de energía de las ondas internas juega un rol en la redistribución de energía y momento en el océano a escala global.
+
+Por otra parte, cuando el viento excita cuerpos de agua semicerrados (Figura \ref{fig:seiche_scheme}), como las bahías, se generan seiches superficiales característicos de la geometría del propio cuerpo de agua. El fuerte esfuerzo del viento sobre la superficie se compensa con una inclinación de la misma a lo largo de la cuenca. Sin embargo, cuando el evento de viento cesa, las fuerzas restauradoras, predominantemente la gravedad, provocan un seiche en la superficie libre hasta que esta se asienta en su posición de equilibrio horizontal \cite{medjdoub2021laboratory}. Las fronteras abiertas facilitan el máximo flujo horizontal, dando paso a la formación de nodos de onda en la superficie. Cuando tenemos estratificación y el fondo no es plano, el decaimiento del seiche  se dará mediante la generación de ondas internas que se propagarán al interior del océano \cite{rattray1960coastal}, un proceso que es referido como conversión de energía barotrópica a baroclínica \cite{medjdoub2021laboratory}.   Este fenómeno adquiere relevancia  debido a la transmisión de energía  al océano a través de su frontera abierta \cite{cerovevcki1997adriatic},  lo que impulsa la necesidad de ser contemplados en los modelos regionales del océano, especialmente en áreas con características geográficas cercanas que potencialmente podrían influir.
+
+\begin{figure}[htbp]
+    \begin{center}
+        \makebox[\textwidth]{\includegraphics[width=0.6\paperwidth]{Image/Introduccion/seiche_scheme.pdf}}
+    \end{center}
+    \caption{Esquema de un seiche generado por efecto del viento en un bahía (cuerpo de agua semicerrado). } 
+    \label{fig:seiche_scheme}
+\end{figure}
+
+Previamente han existido estudios sobre ondas internas inducidas por seiches en sistemas cerrados en experimentos de laboratorios  \cite{medjdoub2021laboratory, vincze2017experiments} . Estos estudios de laboratorio con dos capas tratan sobre cómo las ondas de seiche superficiales se amortiguan en presencia de  cambios de densidad y un obstáculo topográfico en el fondo. Por otra parte, en estudios de sistemas semicerrados como una bahía,
+\citeauthor{cushman2005influence} notaron por medio de un estudio numérico de dos dimensiones (plano X-Z)  que el periodo del seiche es sensible a la estratificación, en orden de $\sqrt{\Delta \rho/\rho}$. Esto fue un resultado importante pues se había considerado que los periodos de seiches superficiales dependen solo de la geometría de la cuenca y constantes planetarias, ignorando la influencia de la estratificación. Aunque, para los sistemas cerrados se observó que la influencia de la estratificación es débil. Además, se observó que, debido a estratificación, hubo aporte de energía hacia el océano a través de las ondas internas. A su vez, se desarrollaron oscilaciones rápidas en la frecuencias y tasas de decaimiento de las ondas internas debida a la interferencia de los modos baroclínicos con los modos barotrópicos, la cual puede causar variabilidad de la dinámica de las ondas.  De aquellos resultados emergen cuestionamientos sobre si el amortiguamiento en dos capas de extiende también con tenemos un sistema con estratificación continua y qué cambios habrá sobre la conversión de energía barotrópica a baroclínica, a que ese mecanismo es el que genera ondas internas
+
+Accidentes topográficos como las bahías son regiones con potencialidad de generar ondas internas. En un contexto regional, un estudio reciente en 2023 destacó la importancia de incluir la bahía Sebastián Vizcaíno en los modelos numéricos debido a su influencia en la Corriente de California, demostrando que la bahía permite una mayor acumulación de energía en el océano \cite{ramos2023high}. Estos resultados subrayan la necesidad de representar adecuadamente las características topográficas costeras en los modelos oceánicos para comprender mejor los procesos de generación de ondas internas. Además, es importante la comprensión de los procesos de generación, propagación, y dispersión de ondas internas para  puedan ser incorporados  a modelos climáticos \cite{alford2015formation}.
+
+\section{Ondas internas en un océano continuamente estratificado}
+
+Para entender la dinámica de las ondas internas bajo la teoría lineal, comencemos por introducir las ecuaciones que la determinan. Para ello, debemos asumir que las perturbaciones son de pequeña amplitud de tal manera que nos permite omitir los términos adversativos (no lineales) \cite{gerkema2008introduction};  además asumimos que el fluido es inviscido     \cite{Kundu2016}.
+Prime tenemos que bajo la aproximación de Boussinesq, la ecuación de continuidad se encuentra de la forma:
+\begin{equation}
+\nabla\cdot\mathbf{u} = \frac{\partial u}{\partial x}+\frac{\partial v}{\partial y}
++ \frac{\partial w}{\partial z}= 0
+\label{eq:continuity}
+\end{equation}
+donde $ \mathbf{u}$ es el vector de velocidad que contiene las velocidades zonales $u$ y $v$ y la velocidad vertical $w$ . Por otro lado, tenemos las ecuaciones de momento lineal para las ondas internas donde no consideramos la fricción ni los términos no lineales, y ademas consideramos un plano $f$. Por lo que nuestras tres ecuaciones de momento lineal se presentan como
+\begin{equation}\label{eq:momento_x}
+\frac{\partial u}{\partial t} - f\,v = -\frac{1}{\rho_0}\,\frac{\partial p'}{\partial x}
+\end{equation}
+\begin{equation}\label{eq:momento_y}
+\frac{\partial v}{\partial t} + f\,u = -\frac{1}{\rho_0}\,\frac{\partial p'}{\partial y}
+\end{equation}
+\begin{equation}\label{eq:momento_z}
+\frac{\partial w}{\partial t} = -\frac{1}{\rho_0}\,\frac{\partial p'}{\partial z}-\frac{g\,\rho'}{\rho_0}
+\end{equation}
+, 
+y usamos la ecuación de estado lineal:
+\begin{equation}\label{eq:lineal_state}
+\frac{\partial \rho'}{\partial t} - \rho_0\,\frac{N^2}{g}w  = 0
+\end{equation}
+donde $\rho'$ y $p'$ son perturbaciones de densidad y presión desde un estado de reposo, $N$ es la frecuencia de Brunt-Väisälä y $\rho_0$ es la densidad de referencia.  De este modo, bajo la ecuación de continuidad (\ref{eq:continuity}), las ecuaciones de momento lineal (\ref{eq:momento_x}, \ref{eq:momento_y}, \ref{eq:momento_z} y la ecuación de estado lineal (\ref{eq:lineal_state}), se deriva la ecuación para la velocidad vertical $w$ de nuestras ondas internas
+
+\begin{equation}\label{eq:vertical_velocity}
+   \frac{\partial^2}{\partial t^2}\,\nabla^2 w
+    \;+\;N^2\,\nabla_H^2 w
+    \;+\;f^2\,\frac{\partial^2 w}{\partial z^2}
+    =0
+\end{equation}
+
+y si, por otro lado, proponemos una solución de onda viajera en la forma:
+
+\begin{equation}\label{eq:wave_solution}
+    (u, v, w) \;={\; \bigl(\hat{u}(z),\,\hat{v}(z),\,\hat{w}(z)\bigr)}^{i\,(k x + l y - \omega t)}
+\end{equation}
+
+donde $k$ y $l$ son los números de onda horizontales y $\omega$ es la frecuencia de onda.
+
+Podemos sustituir la ecuación de onda (\ref{eq:wave_solution}) para $w$ en la ecuación de velocidad vertical \ref{eq:vertical_velocity}:
+
+\begin{equation}
+    (-i\omega)^2 \Bigl[(ik)^2 + (il)^2 + \frac{d^2}{dz^2}\Bigr]\hat w
+\;+\;
+N^2\Bigl[(ik)^2 + (il)^2\Bigr]\hat w
+\;+\;
+f^2\,\frac{d^2\hat w}{dz^2}
+=0.
+\end{equation}
+
+simplificada, es de la forma:
+
+\begin{equation}
+    \frac{d^2\hat{w}}{dz^2}+m^2(z)\hat{w}=0
+\end{equation}
+
+dónde:
+\begin{equation}
+    m^2(z)=\frac{(k^2+l^2)(N(z)^2+\omega^2)}{\omega^2-f^2}
+\end{equation}
+
+es la relación de dispersión de nuestra ondas internas lineales y $m(z)$ es el numero onda vertical. Con ella, podemos inferir directamente el régimen de frecuencias de la ondas internas afectadas por la rotación, que es:
+\begin{equation}
+    f<\omega<N
+\end{equation}
+
+De modo que para la teoría lineal de ondas internas, solamente pueden existir en un rango de frecuencias entre la frecuencia inercial y la frecuencia de estratificación. De acuerdo con \citeauthor{gerkema2008introduction}, las ondas cercanas a $f$ mostraran numero de onda $m$ casi vertical y una velocidad de grupo $c_g$ horizontal o si vamos al caso contrario cuando las ondas se encuentran cercana a la frecuencia de estratificación  
+
+Ahora, si suponemos que $N(z)$ varía lentamente en comparación con el numero de onda $m$ y $m(z)$ varia lentamente en un orden de $1/m$, entonces nuestras ondas internar se comportaran localmente como una onda plana \cite{Kundu2016}. Lo cual nos permite buscar una solución bajo la aproximación de WKB(
+
+\section{Planteamiento del problema}
+
+
+
+
+Un estudio numérico en una bahía idealizada de un seiche con diferentes perfiles de estratificación (dos capas, continua lineal y realista) nos puede ayudar a entender de manera más amplia la sensibilidad ante la estratificación de las ondas internas y sus procesos de generación. Tengo un seiche en una bahía que está conectada a un océano estratificado. ¿Cuál es el mecanismo por el que se generan las ondas internas?
+
+¿Cuál es la estructura y la propagación de las ondas internas y cómo varían con la estratificación?
+
+¿Cuánta energía suministra el seiche hacia el interior del océano a través de las ondas internas?
+
+
+ En este contexto, surgen las siguientes preguntas:
+
+
+\begin{itemize}
+    \item ¿Cuál es la estructura y la propagación de las ondas internas y cómo varían con la estratificación?
+    \item ¿Cuánta energía suministra el seiche hacia el interior del océano a través de las ondas internas?
+    
+\end{itemize}
+
+\end{document}

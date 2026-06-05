@@ -1020,7 +1020,7 @@ plt.show()
 # %%
 import numpy as np
 import matplotlib.pyplot as plt
-from scipy.signal import detrend
+from scipy.signal import detrend, get_window
 
 def analizar_ssh_y_espectro_multistation(
     nc_bay,
@@ -1089,17 +1089,18 @@ def analizar_ssh_y_espectro_multistation(
         )
 
         # 5.5) Preparar señal para FFT
-        eta_detrend = detrend(eta_diff_cut)               # quitar tendencia
-        dt = t_cut[1] - t_cut[0] if len(t_cut) > 1 else 1.0
-        fs = 1.0 / dt
+        dt = t_cut[1] - t_cut[0] if len(t_cut) > 1 else 1.0   # segundos
+        N  = len(eta_diff_cut)
 
-        # 5.6) Cálculo de FFT unidireccional
-        N = len(eta_detrend)
-        Y = np.fft.rfft(eta_detrend)
-        freqs = np.fft.rfftfreq(N, d=dt)
+        # 5.6) Ventana Hann + detrend
+        win = get_window('hann', N, fftbins=True)
+        U_w = float((win**2).sum())
+        eta_detrend = detrend(eta_diff_cut) * win
 
-        # 5.7) PSD (forma simple)
-        PSD = (1.0 / N**2) * np.abs(Y)**2
+        # 5.7) PSD Welch/Parseval [m² cph⁻¹]
+        Y       = np.fft.rfft(eta_detrend)
+        freqs   = np.fft.rfftfreq(N, d=dt)
+        PSD     = (np.abs(Y)**2) / (U_w * (1.0 / dt)) * 3600.0
 
         # 5.8) Convertir frecuencia a ciclos/hora
         freq_cph = freqs * 3600.0
@@ -1554,7 +1555,7 @@ stations = [
 # %%
 import numpy as np
 import matplotlib.pyplot as plt
-from scipy.signal import detrend
+from scipy.signal import detrend, get_window
 import os
 
 def analizar_w_y_espectro_multistation_dosprof(
@@ -1678,12 +1679,14 @@ def analizar_w_y_espectro_multistation_dosprof(
             )
 
             # Calcular FFT y guardar en dict para la 2ª figura
-            w_dt = detrend(w_diff)
-            dt = t_cut[1] - t_cut[0] if len(t_cut) > 1 else 1.0
-            N = len(w_dt)
-            freqs = np.fft.rfftfreq(N, d=dt)
-            PSD = (np.abs(np.fft.rfft(w_dt)) ** 2) / N**2
-            espectros[(label, k)] = (freqs * 3600.0, PSD)
+            dt  = t_cut[1] - t_cut[0] if len(t_cut) > 1 else 1.0   # segundos
+            N   = len(w_diff)
+            win = get_window('hann', N, fftbins=True)
+            U_w = float((win**2).sum())
+            w_dt = detrend(w_diff) * win
+            Y    = np.fft.rfft(w_dt)
+            PSD  = (np.abs(Y)**2) / (U_w * (1.0 / dt)) * 3600.0
+            espectros[(label, k)] = (np.fft.rfftfreq(N, d=dt) * 3600.0, PSD)
 
             # Si se pide guardar en disco, lo hacemos aquí
             if save_dir:
@@ -1772,7 +1775,7 @@ resultados = analizar_w_y_espectro_multistation_dosprof(
 # %%
 import numpy as np
 import matplotlib.pyplot as plt
-from scipy.signal import detrend
+from scipy.signal import detrend, get_window
 import os
 
 def analizar_w_y_espectro_multistation_dosprof(
@@ -1841,13 +1844,15 @@ def analizar_w_y_espectro_multistation_dosprof(
             )
 
             # FFT y conversión a dB
-            w_dt = detrend(w_diff)
-            dt = t_cut[1] - t_cut[0] if len(t_cut) > 1 else 1.0
-            N = len(w_dt)
-            freqs = np.fft.rfftfreq(N, d=dt)
-            PSD = (np.abs(np.fft.rfft(w_dt))**2) / N**2
-            PSD_dB = 10.0 * np.log10(PSD + 1e-30)  # offset para no tomar log(0)
-            espectros_dB[(label, k)] = (freqs * 3600.0, PSD_dB)
+            dt  = t_cut[1] - t_cut[0] if len(t_cut) > 1 else 1.0   # segundos
+            N   = len(w_diff)
+            win = get_window('hann', N, fftbins=True)
+            U_w = float((win**2).sum())
+            w_dt = detrend(w_diff) * win
+            Y    = np.fft.rfft(w_dt)
+            PSD  = (np.abs(Y)**2) / (U_w * (1.0 / dt)) * 3600.0
+            PSD_dB = 10.0 * np.log10(PSD + 1e-30)
+            espectros_dB[(label, k)] = (np.fft.rfftfreq(N, d=dt) * 3600.0, PSD_dB)
 
             # Guardado en disco (si se pide), en dB:
             if save_dir:

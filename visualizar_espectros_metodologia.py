@@ -6,16 +6,16 @@ Variables y estaciones definidas en metodología de tesis.
 Figuras producidas
 ──────────────────
 Por estación, comparando escenarios:
-  fig1_eta_{stn}.pdf              Δη  serie + PSD
-  fig2_temp_{stn}_{d}m.pdf        ΔT  serie + PSD  (110 y 250 m)
-  fig3_w_{stn}_{d}m.pdf           Δw  baroclinica serie + PSD
-  fig4_rotary_{stn}_{d}m.pdf      Δu+iΔv  espectros rotatorios CW/CCW
+  fig1_eta_{stn}.png              Δη  serie + PSD
+  fig2_temp_{stn}_{d}m.png        ΔT  serie + PSD  (110 y 250 m)
+  fig3_w_{stn}_{d}m.png           Δw  baroclinica serie + PSD
+  fig4_rotary_{stn}_{d}m.png      Δu+iΔv  espectros rotatorios CW/CCW
 
 Por escenario, todas las estaciones juntas:
-  fig5_eta_{scen}.pdf             Δη  todas estaciones
-  fig6_temp_{scen}_{d}m.pdf       ΔT  todas estaciones
-  fig7_w_{scen}_{d}m.pdf          Δw  todas estaciones
-  fig8_rotary_{scen}_{d}m.pdf     rotatorio CW/CCW  todas estaciones
+  fig5_eta_{scen}.png             Δη  todas estaciones
+  fig6_temp_{scen}_{d}m.png       ΔT  todas estaciones
+  fig7_w_{scen}_{d}m.png          Δw  todas estaciones
+  fig8_rotary_{scen}_{d}m.png     rotatorio CW/CCW  todas estaciones
 """
 from __future__ import annotations
 import sys
@@ -35,16 +35,41 @@ NPZ_BARO_DIR = BASE_DIR / "npz_baro_full"
 FIGS_DIR     = BASE_DIR / "figs" / "espectros_metodologia"
 FIGS_DIR.mkdir(parents=True, exist_ok=True)
 
-SCENARIOS = ["linear", "2layer", "realistic"]
+SCENARIOS = ["linear", "2layer", "realistic", "linear_2xwind"]
 STATIONS  = ["Seiche", "A", "B", "C"]
 DEPTHS    = [110.0, 250.0]
 
-SEICHE_CPH = 0.2495
-CORIOLIS_F = 0.0322
-XLIM_CPH   = (0.0, 0.5)
+SEICHE_CPH      = 0.2495          # pico observado en los espectros
+SEICHE_TEO_CPH  = 1.0 / 3.29      # = 0.304 cph; Merian 1/4-onda: T0=4L/√(gh), L=119km, h=164m
+CORIOLIS_F      = 0.0322
+XLIM_CPH        = (0.0, 0.5)
 
-SCENARIO_COLORS = {"linear": "#1f77b4", "2layer": "#ff7f0e", "realistic": "#2ca02c"}
-SCENARIO_LS     = {"linear": "-",        "2layer": "--",      "realistic": "-."}
+# Colores vivos para que las líneas verticales se distingan del grid (negro punteado).
+VLINE_STYLE = {
+    "f0":         dict(color="#e91e63", ls="-",  lw=1.4),   # magenta
+    "seiche_obs": dict(color="#ff8c00", ls="--", lw=1.4),   # naranja
+    "seiche_teo": dict(color="#00bcd4", ls="-.", lw=1.4),   # cian
+}
+
+# Bandas de frecuencia usadas en los mapas 2D de PSD (mapas_psd_dominio.py)
+BANDS = {
+    "NI":     (0.035, 0.065),
+    #"SubNI":  (0.065, 0.085),
+    "Seiche": (0.235, 0.290),
+    "modo 1": (0.155, 0.223),
+}
+BAND_COLORS = {
+    "NI":     "#1f77b4",   # azul
+    #"SubNI":  "#2ca02c",   # verde
+    "Seiche": "#d62728",   # rojo
+    "modo 1": "#9c27b0",   # morado
+}
+BAND_ALPHA = 0.12
+
+SCENARIO_COLORS = {"linear": "#1f77b4", "2layer": "#ff7f0e", "realistic": "#2ca02c",
+                   "linear_2xwind": "#d62728"}
+SCENARIO_LS     = {"linear": "-",        "2layer": "--",      "realistic": "-.",
+                   "linear_2xwind": ":"}
 
 STATION_COLORS  = {"Seiche": "#9d02d7", "A": "#ea5f94", "B": "#0000ff", "C": "#fa8775"}
 STATION_LS      = {"Seiche": "-",       "A": "--",      "B": "-.",      "C": ":"}
@@ -83,15 +108,30 @@ def _valid(y: np.ndarray, thr: float = 1e-12) -> bool:
     return bool(np.max(np.abs(y)) > thr)
 
 def _vlines(ax):
-    ax.axvline(SEICHE_CPH, color="k",    ls="--", lw=0.8, label="f seiche")
-    ax.axvline(CORIOLIS_F, color="gray", ls="--", lw=0.8, label="f₀")
+    ax.axvline(CORIOLIS_F,     **VLINE_STYLE["f0"],
+               label=f"f₀ = {CORIOLIS_F:.4f} cph (T = {1/CORIOLIS_F:.2f} h)")
+    ax.axvline(SEICHE_CPH,     **VLINE_STYLE["seiche_obs"],
+               label=f"f seiche obs = {SEICHE_CPH:.4f} cph (T = {1/SEICHE_CPH:.2f} h)")
+    ax.axvline(SEICHE_TEO_CPH, **VLINE_STYLE["seiche_teo"],
+               label=f"f seiche teor = {SEICHE_TEO_CPH:.4f} cph (T = {1/SEICHE_TEO_CPH:.2f} h)")
+
+def _bands(ax):
+    """Sombrea las 3 bandas de frecuencia usadas en los mapas 2D de PSD."""
+    for tag, (f0, f1) in BANDS.items():
+        ax.axvspan(f0, f1, color=BAND_COLORS[tag], alpha=BAND_ALPHA, lw=0,
+                   label=f"banda {tag} ({f0:g}–{f1:g} cph)", zorder=0)
 
 def _finalize_spec(ax, ylabel: str):
+    from matplotlib.ticker import AutoMinorLocator
+    _bands(ax)
     ax.set_xlim(*XLIM_CPH)
     ax.set_xlabel("Frecuencia (cph)")
     ax.set_ylabel(ylabel)
     ax.legend(fontsize=7, ncols=2)
-    ax.grid(True, which="both", ls=":")
+    # Grid horizontal x4: 4 minor ticks entre cada major → 4× más densidad
+    ax.xaxis.set_minor_locator(AutoMinorLocator(4))
+    ax.grid(True, which="major", ls=":", lw=0.7, color="0.5")
+    ax.grid(True, which="minor", axis="x", ls=":", lw=0.4, color="0.7")
 
 def _finalize_ts(ax, ylabel: str, title: str):
     ax.set_xlabel("Tiempo (h)")
@@ -150,7 +190,7 @@ def fig1_eta():
             ax_sp.set_yscale("log")
         _finalize_spec(ax_sp, "PSD(Δη) [m² cph⁻¹]")
         fig.tight_layout()
-        fig.savefig(FIGS_DIR / f"fig1_eta_{stn}.pdf", bbox_inches="tight")
+        fig.savefig(FIGS_DIR / f"fig1_eta_{stn}.png", dpi=300, bbox_inches="tight")
         plt.close(fig)
 
 
@@ -205,7 +245,7 @@ def fig2_temperatura():
                 ax_sp.set_yscale("log")
             _finalize_spec(ax_sp, "PSD(ΔT) [°C² cph⁻¹]")
             fig.tight_layout()
-            fig.savefig(FIGS_DIR / f"fig2_temp_{stn}_{int(depth)}m.pdf", bbox_inches="tight")
+            fig.savefig(FIGS_DIR / f"fig2_temp_{stn}_{int(depth)}m.png", dpi=300, bbox_inches="tight")
             plt.close(fig)
 
 
@@ -265,7 +305,7 @@ def fig3_w_baroclinico():
                 ax_sp.set_yscale("log")
             _finalize_spec(ax_sp, "PSD(Δw) [m² s⁻² cph⁻¹]")
             fig.tight_layout()
-            fig.savefig(FIGS_DIR / f"fig3_w_{stn}_{int(depth)}m.pdf", bbox_inches="tight")
+            fig.savefig(FIGS_DIR / f"fig3_w_{stn}_{int(depth)}m.png", dpi=300, bbox_inches="tight")
             plt.close(fig)
 
 
@@ -317,14 +357,10 @@ def fig4_rotary_uv():
             _vlines(ax)
             if any(line.get_ydata().max() > 0 for line in ax.get_lines()):
                 ax.set_yscale("log")
-            ax.set_xlim(*XLIM_CPH)
-            ax.set_xlabel("Frecuencia (cph)")
-            ax.set_ylabel("PSD(Δu+iΔv) [m² s⁻² cph⁻¹]")
             ax.set_title(f"Espectros rotatorios — estación {stn} — z≈{depth:.0f} m")
-            ax.legend(fontsize=7, ncols=2)
-            ax.grid(True, which="both", ls=":")
+            _finalize_spec(ax, "PSD(Δu+iΔv) [m² s⁻² cph⁻¹]")
             fig.tight_layout()
-            fig.savefig(FIGS_DIR / f"fig4_rotary_{stn}_{int(depth)}m.pdf",
+            fig.savefig(FIGS_DIR / f"fig4_rotary_{stn}_{int(depth)}m.png", dpi=300,
                         bbox_inches="tight")
             plt.close(fig)
 
@@ -389,7 +425,7 @@ def fig5_todas_estaciones_eta():
             "Δη (m)", "PSD(Δη) [m² cph⁻¹]",
             f"Δη — todas las estaciones — {scen}",
         )
-        fig.savefig(FIGS_DIR / f"fig5_eta_{scen}.pdf", bbox_inches="tight")
+        fig.savefig(FIGS_DIR / f"fig5_eta_{scen}.png", dpi=300, bbox_inches="tight")
         plt.close(fig)
 
 
@@ -426,7 +462,7 @@ def fig6_todas_estaciones_temp():
                 "ΔT (°C)", "PSD(ΔT) [°C² cph⁻¹]",
                 f"ΔT — todas las estaciones — {scen} — z≈{depth:.0f} m",
             )
-            fig.savefig(FIGS_DIR / f"fig6_temp_{scen}_{int(depth)}m.pdf",
+            fig.savefig(FIGS_DIR / f"fig6_temp_{scen}_{int(depth)}m.png", dpi=300,
                         bbox_inches="tight")
             plt.close(fig)
 
@@ -464,7 +500,7 @@ def fig7_todas_estaciones_w():
                 "Δw (m s⁻¹)", "PSD(Δw) [m² s⁻² cph⁻¹]",
                 f"Δw — todas las estaciones — {scen} — z≈{depth:.0f} m",
             )
-            fig.savefig(FIGS_DIR / f"fig7_w_{scen}_{int(depth)}m.pdf",
+            fig.savefig(FIGS_DIR / f"fig7_w_{scen}_{int(depth)}m.png", dpi=300,
                         bbox_inches="tight")
             plt.close(fig)
 
@@ -514,14 +550,10 @@ def fig8_todas_estaciones_rotary():
             _vlines(ax)
             if any(line.get_ydata().max() > 0 for line in ax.get_lines()):
                 ax.set_yscale("log")
-            ax.set_xlim(*XLIM_CPH)
-            ax.set_xlabel("Frecuencia (cph)")
-            ax.set_ylabel("PSD(Δu+iΔv) [m² s⁻² cph⁻¹]")
             ax.set_title(f"Espectros rotatorios — todas estaciones — {scen} — z≈{depth:.0f} m")
-            ax.legend(fontsize=7, ncols=2)
-            ax.grid(True, which="both", ls=":")
+            _finalize_spec(ax, "PSD(Δu+iΔv) [m² s⁻² cph⁻¹]")
             fig.tight_layout()
-            fig.savefig(FIGS_DIR / f"fig8_rotary_{scen}_{int(depth)}m.pdf",
+            fig.savefig(FIGS_DIR / f"fig8_rotary_{scen}_{int(depth)}m.png", dpi=300,
                         bbox_inches="tight")
             plt.close(fig)
 

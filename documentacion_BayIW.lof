@@ -1,0 +1,35 @@
+\babel@toc {spanish}{}\relax 
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {2.1}{\ignorespaces Arquitectura modular simplificada de MITgcm.}}{12}{figure.2.1}%
+\contentsline {figure}{\numberline {2.2}{\ignorespaces Malla tipo Arakawa-C utilizada por MITgcm. Los escalares $T$, $S$, $p$ se ubican en el centro de la celda; las velocidades $u$, $v$, $w$ en las caras.}}{13}{figure.2.2}%
+\contentsline {figure}{\numberline {2.3}{\ignorespaces Flujo de trabajo completo de una simulación con MITgcm.}}{14}{figure.2.3}%
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {5.1}{\ignorespaces Diagramas de Hovmöller de las diferencias $U$, $V$, $W$ y $\Theta $ (bahía $-$ control) en las estaciones A, B, C y Omega para el experimento realista. La columna izquierda muestra los perfiles de modos normales verticales. La línea discontinua vertical indica el fin de la etapa de forzamiento.}}{35}{figure.5.1}%
+\contentsline {figure}{\numberline {5.2}{\ignorespaces Anomalía de temperatura $\Delta \Theta $ a $z = 110$ m en la región de la bahía (experimento realista). Los nueve paneles muestran la evolución temporal desde $t = 0$ hasta $t = 120$ h. Los puntos de colores indican las estaciones de observación.}}{36}{figure.5.2}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {6.1}{\ignorespaces Diagramas de Hovmöller de las diferencias $U$, $V$, $W$ y $\Theta $ (bahía $-$ control) para el experimento de dos capas en las estaciones A, B, C y Omega.}}{39}{figure.6.1}%
+\contentsline {figure}{\numberline {6.2}{\ignorespaces Anomalía de temperatura $\Delta \Theta $ a $z = 110$ m para el experimento de dos capas. La termoclina abrupta concentra la señal de ondas internas en torno a la interfaz de densidad.}}{40}{figure.6.2}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {7.1}{\ignorespaces Diagramas de Hovmöller de las diferencias $U$, $V$, $W$ y $\Theta $ para el experimento de estratificación lineal ($N^2$ uniforme) en las estaciones A, B, C y Omega.}}{44}{figure.7.1}%
+\contentsline {figure}{\numberline {7.2}{\ignorespaces Anomalía de temperatura $\Delta \Theta $ a $z = 110$ m para el experimento lineal. El perfil $N^2$ uniforme produce frentes de onda de mayor extensión espacial comparado con los otros escenarios.}}{45}{figure.7.2}%
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {12.1}{\ignorespaces Diagramas de Hovmöller de $W_\text {bay} - W_\text {nobay}$ en la estación A ($i=230$, $j=315$) para los tres escenarios de estratificación. La línea punteada vertical indica el fin de la etapa 1 (forzamiento). La línea punteada horizontal marca el fondo de la bahía (164 m).}}{57}{figure.12.1}%
+\contentsline {figure}{\numberline {12.2}{\ignorespaces Diagrama de Hovmöller de la diferencia $W_\text {bay} - W_\text {nobay}$ generado por \texttt {MITgcm\_Hovmuller.py} para el escenario realista en la estación A. Las líneas punteadas horizontales indican profundidades de referencia (100 m y 400 m).}}{57}{figure.12.2}%
+\contentsline {figure}{\numberline {12.3}{\ignorespaces Densidad espectral de potencia (PSD) de $\Delta W$ a $z = 110$ m en todas las estaciones para los tres escenarios de estratificación. La línea punteada vertical indica la frecuencia del seiche teórico (\SI {0.30}{cph}). Los distintos estilos de línea distinguen los escenarios; los colores, las estaciones.}}{58}{figure.12.3}%
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }

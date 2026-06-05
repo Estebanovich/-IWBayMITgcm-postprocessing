@@ -1,0 +1,404 @@
+\chapter{Metodología}
+
+
+\section{Descripción del modelo}
+
+Para garantizar dimensiones realistas, los parámetros del largo de la bahía $L$ y la profundidad máxima $h1$ de una bahía semicircular idealizada se determinaron a partir de datos batimétricos obtenidos de la Bahía Sebastián Vizcaíno, disponibles en la base de datos GEBCO \url{https://download.gebco.net/}. Estas dimensiones son fundamentales para representar la dinámica del seiche \cite{rabinovich2010seiches}. Los valores aproximados derivados de este análisis fueron: el largo de la bahía es $L=119\,000$ m, la profundidad $h_1=164$ m y el ancho aproximado de $60$ km. Con base en estos datos se construyó la geometría de la bahía rectangular y se estimó el periodo fundamental del seiche barotrópico \cite{rabinovich2010seiches}:
+\begin{equation}
+    T_0=2\left[\frac{2L}{(gh_1)^{1/2}}\right]=11867.26 \text{ s}\approx 3.29 \text{ h.}
+\end{equation}
+
+La bahía quedó configurada en la costa norte del dominio, de modo que el eje longitudinal de la bahía está centrado en el eje meridional del dominio y la boca de la bahía abierta hacia el sur, en comunicación directa con el océano estratificado. La batimetría del océano se configuró con un fondo plano de 577 m de profundidad, conectado a la bahía sin la presencia de un talud continental. En su totalidad, el dominio cubre 2,805 km en la dirección zonal (Este-Oeste,560 celdas) y 1,765 km en la dirección meridional (Norte-Sur, 352 celdas), con una resolución de malla horizontal de 5 km tanto en $x$ como en $y$. La malla vertical constó de 50 niveles con resolución que aumenta desde 1 m en la superficie hasta 45.8 m en el nivel más profundo, con un factor de crecimiento aproximadamente constante de $r \approx 1.08$. Esta configuración proporcionó alta resolución vertical en la picnoclina esperando una mejor observación de la estructura en las ondas internas, cubriéndose una profundidad total de 577 m.
+
+
+
+\begin{figure}[htbp]
+    \begin{center}
+        \makebox[\textwidth]{\includegraphics[width=0.6\paperwidth]{Image/metodologia/Modelo_dominio.png}}
+    \end{center}
+    \caption{Esquema del dominio modelado, basado en las dimensiones de la Bahía Sebastián Vizcaíno, conectada al norte a un océano estratificado al sur. a)~Bahía Sebastián Vizcaíno, Península de Baja California (GEBCO, 2024). b)~Modelo de la bahía idealizada rectangular. c)~Dominio completo: la zona costera corresponde a 0~m de profundidad y el fondo oceánico plano alcanza los 577~m.}
+    \label{fig:model}
+\end{figure}
+
+La configuración de las fronteras se realizó de modo que la frontera norte quedó cerrada en su totalidad, ya que corresponde íntegramente a la línea de costa. Con el objetivo de permitir que las ondas generadas dentro del dominio salieran de manera realista, sin reflexiones significativas que pudieran perturbar su dinámica, se establecieron condiciones de frontera abierta de Orlanski \cite{orlanski1976simple} en las fronteras sur, occidental y oriental, complementadas por una capa de amortiguamiento (\textit{sponge layer}) de 10 celdas.
+
+
+
+\section{Simulaciones}
+
+Se utilizó el software MITgcm \cite{adcroft2018mitgcm} para simular un evento de viento meridional uniforme sobre la bahía. Cada escenario de estratificación se ejecutó en dos configuraciones de dominio: una con la bahía y una sin la bahía. Este diseño experimental permite aislar el efecto del seiche en la generación de ondas internas, separándolo de la respuesta oceánica debida únicamente a la línea de costa bajo forzamiento de viento. Asimismo, se excluyen la fricción de fondo y el forzamiento de mareas, que constituyen mecanismos alternativos de generación de ondas internas.
+
+El forzamiento de viento se aplicó como un pulso gaussiano en el tiempo sobre un parche espacial circular centrado en la región de la bahía, durante las primeras 2.5 horas. Transcurrido ese periodo, el viento cesó abruptamente y la simulación continuó libremente hasta completar una duración total de 120 horas. El esfuerzo de viento siguió la función gaussiana:
+
+$$\tau(t) = \tau_{\max}\,e^{-\frac{(t - t_c)^2}{2\sigma^2}}$$
+
+donde $\tau_{\max} = 0.10\,\text{N\,m}^{-2}$ es el esfuerzo máximo del viento, $t_c = 2.5$ h es el tiempo al que se alcanzó el máximo y $\sigma = 1$ h es la desviación estándar de la distribución gaussiana.
+
+\begin{figure}[htbp]
+    \begin{center}
+        \makebox[\textwidth]{\includegraphics[width=0.6\paperwidth]{Image/metodologia/tau_simulation.png}}
+    \end{center}
+    \caption{Gráfico de la evolución del esfuerzo de viento a lo largo de la simulación. } 
+    \label{fig:tau}
+\end{figure}
+
+En las simulaciones no se incluyó el efecto de las mareas, a pesar de que estas constituyen un mecanismo generador de ondas internas. Dado que la dinámica de las ondas internas está modulada por la fuerza de Coriolis, se consideró la latitud de la Bahía Sebastián Vizcaíno ($28.6°\,\text{N}$), correspondiente a un parámetro de Coriolis constante $f_0 = 6.97 \times 10^{-5}\,\text{s}^{-1}$.
+
+Se implementaron tres escenarios de estratificación vertical: dos capas, lineal y realista. En todos los casos se asumió homogeneidad horizontal y se utilizó la ecuación de estado lineal
+
+Los tres escenarios comparten la misma infraestructura numérica. Los parámetros comunes se listan en la Tabla~\ref{tab:params}.
+
+\begin{table}[H]
+\centering
+\caption{Parámetros físicos y numéricos comunes a los tres experimentos.}
+\label{tab:params}
+\begin{tabular}{l l p{6cm}}
+\hline
+\textbf{Parámetro} & \textbf{Valor} & \textbf{Descripción} \\
+\hline
+Tipo de malla & Cartesiana & Coordenadas $(x, y, z)$ \\
+Puntos horizontales & $560 \times 352$ & $(N_x \times N_y)$ \\
+Resolución horizontal & $\approx 5$ km \\
+Dominio total & $2805 \times 1765$ km & $(x \times y)$ \\
+Niveles verticales & 50  \\
+Paso de tiempo ($\Delta t$) & 30 s & \\
+Duración total & 432\,000 s ($\approx$5 días) \\
+Ecuación de estado & Lineal & $\rho = \rho_0(1 - \alpha T + \beta S)$ \\
+Superficie libre & Implícita & \\
+Viscosidad lateral & $100\ \text{m}^2\,\text{s}^{-1}$ & Harmónica horizontal \\
+Viscosidad vertical & $10^{-5}\ \text{m}^2\,\text{s}^{-1}$ & \\
+Difusividad lateral & $100\ \text{m}^2\,\text{s}^{-1}$ & \\
+Difusividad vertical & $10^{-5}\ \text{m}^2\,\text{s}^{-1}$ & \\
+Coriolis ($f_0$) & $6.97 \times 10^{-5}\ \text{s}^{-1}$ & Plano-$f$ \\
+Exp.\ térmica ($\alpha$) & $2 \times 10^{-4}\ \text{K}^{-1}$ & \\
+Gravedad & $9.81\ \text{m}\,\text{s}^{-2}$ & \\
+Cond.\ de frontera & Orlanski + esponja & Sur, oeste, este \\
+ $\rho_{0}$ & 999.8 kg/m³ & Densidad de referencia \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection*{Perfil realista}
+
+Para la caracterización, se utilizaron los productos del \textbf{California State Estimate (CASE-STSE)}, desarrollado por el \textit{Scripps Institution of Oceanography}, disponible para el periodo de enero de 2007 a septiembre de 2020. Este modelo proporcionó campos de temperatura y salinidad en la región de la Corriente de California, incluyendo la Bahía Sebastián Vizcaíno, a partir de los cuales se construyó el perfil de densidad realista (Figura \ref{fig:rho_real}). Bajo la EOS lineal, se utilizó la temperatura de referencia de $16.582\ ^\circ\text{C}$, una salinidad de referencia de $33.6$ PSU, un coeficiente de expansión térmica $\alpha = 2 \times 10^{-4}\ \text{K}^{-1}$ y un coeficiente de contracción halina $\beta = 7.4 \times 10^{-4}\ \text{PSU}^{-1}$. El perfil realista presentó una picnoclina concentrada alrededor de los 110 m de profundidad.
+
+
+\begin{figure}[htbp]
+    \begin{center}
+        \makebox[\textwidth]{\includegraphics[width=0.6\paperwidth]{Image/metodologia/rho_real.png}}
+    \end{center}
+    \caption{Perfil vertical de estratificación realista.} 
+    \label{fig:rho_real}
+\end{figure}
+
+\subsection*{Perfil lineal}
+
+El escenario de estratificación lineal se construyó a partir de un perfil de temperatura que varía linealmente con la profundidad, lo que produce una frecuencia de flotabilidad $N^2$ constante a lo largo de toda la columna de agua. Al igual que en el caso de dos capas, la densidad dependió únicamente de la temperatura mediante la ecuación de estado lineal (\texttt{eosType='LINEAR'}, \texttt{sBeta=0}):
+
+\[
+  \rho = \rho_0 \bigl(1 - \alpha\,(T - T_\text{ref})\bigr)
+\]
+
+La salinidad se fija a cero (\texttt{sRef=0}). Esta configuración corresponde a la idealización clásica de la teoría lineal de ondas internas bajo $N^2$ uniforme, lo que permite validar el modelo numérico contra soluciones teóricas conocidas.
+
+Para la construcción del perfil se utilizó $N = 1.016 \times 10^{-2}\,\text{s}^{-1}$, correspondiente a la frecuencia de Brunt-Väisälä a 110 m de profundidad en el perfil realista. A partir de la definición
+\begin{equation}
+  N^2 = -\frac{g}{\rho_0}\frac{d\rho}{dz},
+  \label{eq:N2}
+\end{equation}
+donde $g$ es la aceleración de la gravedad, $\rho$ es la densidad y $\rho_0$ es la densidad de referencia, se despejó el perfil de densidad lineal (Figura~\ref{fig:rho_lineal}):
+\begin{equation}
+    \rho(z) = \rho_0 - \frac{N^2\,\rho_0}{g}(z - z_0)
+    \label{eq:rho_lineal}
+\end{equation}
+
+\begin{figure}[htbp]
+    \begin{center}
+        \makebox[\textwidth]{\includegraphics[width=0.6\paperwidth]{Image/metodologia/Perfil_rhoL.png}}
+    \end{center}
+    \caption{Perfil vertical de estratificación lineal.}
+    \label{fig:rho_lineal}
+\end{figure}
+
+\subsection*{Perfil de dos capas}
+
+El escenario de dos capas representó una estratificación idealizada mediante un salto de densidad discreto que separó una capa superficial homogénea de una capa profunda. Los parámetros se definieron de modo que la interfaz coincidiera con la profundidad media de la picnoclina observada en la perfil realista:
+
+\begin{table}[H]
+\centering
+\caption{Parámetros del perfil de densidad de dos capas.}
+\label{tab:2layer}
+\begin{tabular}{l l p{6cm}}
+\hline
+\textbf{Parámetro} & \textbf{Valor} & \textbf{Descripción} \\
+\hline
+$\rho_1$ & $997.527\ \text{kg\,m}^{-3}$ & Densidad de la capa superior \\
+$\rho_2$ & $998.377\ \text{kg\,m}^{-3}$ & Densidad de la capa inferior \\
+$H_1$    & $117.5$ m                     & Espesor de la capa superior \\
+$H_2$    & $459.5$ m                     & Espesor de la capa inferior \\
+$H$      & $577.0$ m                     & Profundidad total (océano abierto) \\
+$g'$     & $8.356 \times 10^{-3}\ \text{m\,s}^{-2}$ & Gravedad reducida $g' = g(\rho_2 - \rho_1)/\rho_0$ \\
+\hline
+\end{tabular}
+\end{table}
+
+La densidad del perfil de dos capas fue:
+\begin{equation}
+    \rho(z) = \begin{cases} \rho_1 & \text{si } z > -H_1 \\ \rho_2 & \text{si } z \leq -H_1 \end{cases}
+    \label{eq:rho_2layer}
+\end{equation}
+
+
+%temperature_profile = TempRef + (RhoRef - rho_profile) / (alpha * RhoRef)
+
+%rho_profile = RhoRef - (N_45**2 * RhoRef / g) * (depth - z_0)
+\section*{Estaciones}
+
+El análisis de series de tiempo se realizó en cinco estaciones fijas distribuidas desde el interior de la bahía hasta el océano abierto. La estación Seiche se ubica en la cabeza de la bahía, con el fin de caracterizar el comportamiento del seiche barotrópico; la estación Omega se sitúa frente a la boca, en el eje central del dominio (Tabla~\ref{tab:estaciones}). Las estaciones se colocaron en puntos equivalentes de la malla para las corridas con y sin bahía, de modo que las comparaciones entre configuraciones sean directas. 
+
+\begin{table}[htbp]
+\centering
+\caption{Estaciones de observación utilizadas en el análisis. Los índices ($i$, $j$) corresponden a la malla del modelo (eje $x$ zonal, eje $y$ meridional).}
+\label{tab:estaciones}
+\begin{tabular}{lccp{7cm}}
+\toprule
+Estación & $i$ & $j$ & Ubicación física \\
+\midrule
+Seiche  & 280 & 345 & Interior de la bahía (cabeza) \\
+Omega   & 280 & 315 & Delante de la boca de la bahía (eje central) \\
+A       & 230 & 315 & Flanco izquierdo de la boca \\
+B       & 330 & 315 & Flanco derecho de la boca \\
+C       & 280 & 265 & Océano abierto, 50 celdas al sur de la boca \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Análisis cualitativo}
+
+La respuesta del sistema se estudió aislando el efecto de la geometría de la bahía. Para ello, todos los diagnósticos de $w(x,y,z,t)$, $u(x,y,z,t)$, $v(x,y,z,t)$, $\eta(x,y,t)$ y $T(x,y,z,t)$ se construyeron como diferencias entre la simulación con bahía y la simulación sin bahía.
+%De que manera podemos visualizar las ondas internas?
+\subsection*{Seiche barótropo}
+
+Para caracterizar la evolución temporal, el periodo fundamental del seiche barotrópico y la radiación de ondas barótropas hacia el océano profundo, se analizó la superficie libre en cada estación fija, obteniéndose una serie temporal y calculándose las diferencias entre corridas. Con el fin de eliminar tendencias de baja frecuencia no asociadas a la oscilación dominante, se aplicó una destendenciación lineal. Para una serie $y_n = y(t_n)$, $n = 0, 1, \dots, N-1$, se determinaron los coeficientes $\hat{a}$ y $\hat{b}$ que minimizan el error cuadrático
+\begin{equation}
+    \sum_{n=0}^{N-1}\bigl(y_n - \hat{a} - \hat{b}\,t_n\bigr)^2,
+    \label{eq:ls_fit}
+\end{equation}
+y la serie destendenciada se obtuvo como
+\begin{equation}
+    y'_n = y_n - \bigl(\hat{a} + \hat{b}\,t_n\bigr).
+    \label{eq:detrend}
+\end{equation}
+Posteriormente se calculó el espectro de frecuencias mediante la transformada discreta de Fourier aplicada a la serie destendenciada,
+\begin{equation}
+    \hat{\eta}_m
+    =
+    \sum_{n=0}^{N-1}
+    \eta'_s(t_n)\,
+    \exp\!\left(-i\,2\pi\,\frac{mn}{N}\right),
+    \qquad
+    m = 0,1,\dots,\left\lfloor \frac{N}{2} \right\rfloor,
+\end{equation}
+con frecuencias
+\begin{equation}
+    f_m = \frac{m}{N\,\Delta t},
+\end{equation}
+donde $N$ es el número de muestras y $\Delta t$ es el intervalo temporal entre salidas del modelo. Las frecuencias se expresaron en ciclos por hora mediante
+\begin{equation}
+    f_m^{(\mathrm{cph})} = 3600\,f_m.
+\end{equation}
+
+Para la superficie libre, la densidad espectral de potencia se estimó como
+\begin{equation}
+    PSD_\eta(f_m) = \frac{\left|\hat{\eta}_m\right|^2}{N^2}.
+\end{equation}
+
+Los máximos espectrales obtenidos permitieron identificar el modo dominante del seiche y comparar su intensidad entre estaciones ubicadas dentro de la bahía, en la boca y en el océano abierto.
+
+\subsection*{Ondas internas}
+
+El análisis de ondas internas se realizó a partir de las variables $\Delta w$, $\Delta u$, $\Delta v$ y $\Delta T$, extraídas en estaciones fijas y a profundidades representativas de la estructura interna del sistema. Para una profundidad objetivo $d$, se seleccionó el nivel vertical $z_k$ más cercano en la malla del modelo, y para cada estación $s$ se definió la serie
+\begin{equation}
+    \Delta \phi_s(t_n;d) = \phi_\text{bahía}(t_n,z_k) - \phi_\text{sin\,bahía}(t_n,z_k),
+\end{equation}
+donde $\phi$ representa $w$, $u$, $v$ o $T$.
+
+En todos los casos, las series temporales fueron destendenciadas antes del análisis espectral mediante el procedimiento de mínimos cuadrados descrito en la ecuación~\eqref{eq:detrend}:
+\begin{equation}
+    \phi'_s(t_n;d) = \Delta\phi_s(t_n;d) - \bigl(\hat{a} + \hat{b}\,t_n\bigr).
+\end{equation}
+
+Para la velocidad vertical, el espectro se calculó directamente mediante la transformada discreta de Fourier de la serie destendenciada,
+\begin{equation}
+    \hat{w}_m
+    =
+    \sum_{n=0}^{N-1}
+    w'_s(t_n;d)\,
+    \exp\!\left(-i\,2\pi\,\frac{mn}{N}\right),
+    \qquad
+    m = 0,1,\dots,\left\lfloor \frac{N}{2} \right\rfloor,
+\end{equation}
+y la densidad espectral se estimó como
+\begin{equation}
+    PSD_w(f_m) = \frac{\left|\hat{w}_m\right|^2}{N^2}.
+\end{equation}
+
+Para temperatura potencial y para las componentes horizontales analizadas a profundidad fija, el espectro se calculó sobre las series destendenciadas aplicando además una ventana de Hann para reducir la fuga espectral. Si $y_n$ representa la serie temporal de la variable de interés, se definió
+\begin{equation}
+    y_n^{(w)} = y_n\,W_n,
+\end{equation}
+donde $W_n$ es la ventana de Hann. La transformada espectral se obtuvo como
+\begin{equation}
+    \hat{y}_m
+    =
+    \sum_{n=0}^{N-1}
+    y_n\,W_n\,
+    \exp\!\left(-i\,2\pi\,\frac{mn}{N}\right),
+    \qquad
+    m = 0,1,\dots,\left\lfloor \frac{N}{2} \right\rfloor,
+\end{equation}
+y la densidad espectral de potencia como
+\begin{equation}
+    PSD_y(f_m) = \frac{|\hat{y}_m|^2}{U_w\,(1/\Delta t)},
+\end{equation}
+donde
+\begin{equation}
+    U_w = \sum_{n=0}^{N-1} W_n^2
+\end{equation}
+es el factor de normalización asociado a la ventana. Las frecuencias asociadas a cada modo se definieron como
+\begin{equation}
+    f_m = \frac{m}{N\,\Delta t},
+\end{equation}
+y en todos los casos se expresaron en ciclos por hora:
+\begin{equation}
+    f_m^{(\mathrm{cph})} = 3600\,f_m.
+\end{equation}
+
+Estos diagnósticos se complementaron con diagramas de Hovmöller y cortes verticales para describir la propagación temporal, la estructura vertical y la modulación espacial de la respuesta interna inducida por la bahía.
+
+
+\subsection*{Escenario de dos capas}
+
+Para la configuración de dos capas se utilizó la solución analítica para ondas internas de gravedad \cite{cushman2005influence}. De modo que, la velocidad de fase del primer modo baroclínicos es:
+\begin{equation}
+    c_1 = \sqrt{g'\,\frac{H_1 H_2}{H}}
+\end{equation}
+donde $g' = g(\rho_2 - \rho_1)/\rho_0$ es la gravedad reducida, $H_1 = 117.5$ m y $H_2 = 459.5$ m son los espesores de las capas superior e inferior, y $H = 577$ m es la profundidad total del océano abierto.
+
+\subsection*{Escenarios lineal y realista}
+
+Para los perfiles de densidad lineal y realista se resolvió el problema de valores propios de Sturm-Liouville para los modos normales internos \cite{cushman2011introduction,Kundu2016}:
+\begin{equation}
+    \frac{d^2\phi_n}{dz^2} + \frac{N^2(z)}{c_n^2}\,\phi_n = 0
+    \label{eq:sturm_liouville}
+\end{equation}
+con condiciones de frontera $\phi_n = 0$ en $z = 0$ y $z = -H$, que corresponden a la aproximación de tapa rígida (\textit{rigid-lid}).Esta condición es válida para los modos baroclínicos aun en presencia de superficie libre, dado que los desplazamientos verticales en la superficie son mucho menores que los desplazamientos internos de las isopicnas \cite{kundu2012fluid}.                                                                
+  Las velocidades de fase $c_n$ y las funciones propias $\phi_n$ se obtuvieron mediante discretización numérica del perfil de densidad extraído de las salidas del modelo al tiempo inicial.
+
+\section{Análisis cuantitativo}
+
+
+Para complementar el análisis cualitativo, se cuantificó la energía asociada a la presencia de la bahía mediante tres variables integradas en el dominio: la energía potencial barotrópica de la superficie libre ($PE_{BT}$), la energía cinética ($KE$) y la energía potencial disponible baroclínica ($APE$).
+
+La energía potencial barotrópica se definió a partir de la altura de la superficie libre $\eta$:
+
+\begin{equation}
+    PE_{BT}(t) = \frac{1}{2} \iint \rho_0\, g\, \eta^2 \, dx \, dy
+    \label{eq:pe_bt}
+\end{equation}
+
+donde $\rho_0$ es la densidad de referencia constante. Esta cantidad se calculó de manera independiente para la simulación con bahía y para la simulación de control sin bahía; el efecto de la bahía se cuantificó como la diferencia $PE_{BT,\text{bahía}}(t) - PE_{BT,\text{sin\,bahía}}(t)$.
+
+La energía cinética en el dominio se calculó como:
+
+\begin{equation}
+    KE(t) = \frac{1}{2} \iiint \rho \left( u^2 + v^2 + w^2 \right) \, dx \, dy \, dz,
+    \label{eq:ke}
+\end{equation}
+
+donde $\rho(x,y,z,t) = \rho_\text{ref}(z) + \rho_\text{anom}(x,y,z,t)$ es la densidad calculada mediante la ecuación de estado lineal del modelo a partir de los campos de temperatura y salinidad de cada instante. Al igual que $PE_{BT}$, $KE$ se calculó de manera independiente para las corridas con y sin bahía.
+
+La energía potencial disponible baroclínica se calculó como:
+
+\begin{equation}
+    APE(t) = g \iiint \rho_\text{anom}\, z \, dx \, dy \, dz,
+    \label{eq:ape}
+\end{equation}
+
+donde $\rho_\text{anom}$ es la anomalía de densidad respecto al perfil de referencia y $z$ es la coordenada vertical (negativa hacia abajo). Las integrales de volumen y superficie se realizaron sobre las regiones de integración descritas a continuación para las corridas con bahía y sin bahía por separado.
+
+
+
+\subsection{Contribuciones energéticas de la bahía}
+
+Para aislar las contribuciones específicas de la bahía al dominio, se calcularon $PE_{BT}$, $KE$ y $APE$ sobre dos regiones espaciales complementarias:
+
+\begin{enumerate}
+    \item \textbf{Región oceánica:} Se integraron $PE_{BT}$, $KE$ y $APE$ sobre el dominio exterior a la bahía, que comprende toda la extensión horizontal al sur de la línea de costa. El efecto de la bahía en esta región se obtuvo como la diferencia entre la corrida con bahía y la corrida sin bahía.
+    \item \textbf{Región de la bahía:} Se integraron las mismas cantidades sobre la interior de la bahía . La diferencia entre corridas aisló la perturbación energética generada directamente por la geometría de la bahía.
+    \item \textbf{Efecto total en el dominio completo:} Se obtuvo sumando las contribuciones de las dos regiones anteriores, cubriendo así el océano profundo y la bahía.
+\end{enumerate}
+
+
+\subsection{Flujo de energía baroclínico a través de la boca de la bahía}
+
+Para cuantificar la energía de ondas internas que irradia la bahía hacia el océano abierto, se calculó el flujo de energía baroclínico integrado a través de la sección transversal de la boca ($j = 322$, 12 puntos en $x$) siguiendo la metodología estándar de \citeauthor{nash2005estimating} \cite{nash2005estimating}, ampliamente adoptada en estudios de mareas internas y ondas generadas por viento \cite{alford2003redistribution}.
+
+El método consiste en seis pasos sucesivos:
+
+\begin{enumerate}
+    \item \textbf{Perfiles de referencia.} Antes de procesar cada etapa por separado, se calcularon las medias temporales de la densidad y de la velocidad meridional \emph{en la sección de la boca} ($j = 322$), integrando sobre las dos etapas de simulación completas (0–120 h):
+    \begin{equation}
+        \bar{\rho}(z) = \frac{1}{T}\int_0^T \langle\rho(z,t)\rangle_x\,dt,
+        \label{eq:rho_ref}
+    \end{equation}
+    \begin{equation}
+        \bar{v}(z) = \frac{1}{T}\int_0^T \langle v(z,t)\rangle_x\,dt,
+        \label{eq:v_ref}
+    \end{equation}
+    donde $\langle\cdot\rangle_x$ denota el promedio horizontal a lo largo de los 12 puntos de la sección y $\rho$ se obtuvo mediante la ecuación de estado lineal. Calcular $\bar{\rho}(z)$ localmente en la sección —en lugar de como un promedio espacial del dominio completo— es esencial cuando existen gradientes horizontales de densidad significativos, como ocurre en el perfil realista \cite{nash2005estimating}.
+
+    \item \textbf{Anomalía de densidad.} Se definió la perturbación respecto al perfil de referencia local:
+    \begin{equation}
+        \rho'(z,t) = \rho(z,t) - \bar{\rho}(z).
+        \label{eq:rho_prime}
+    \end{equation}
+
+    \item \textbf{Perturbación de presión total.} Siguiendo \citeauthor{nash2005estimating} \cite{nash2005estimating} (ec.~2), se integró hidrostáticamente la anomalía de densidad desde la superficie libre:
+    \begin{equation}
+        \tilde{p}(z,t) = \rho_0\,g\,\eta + g\int_z^0 \rho'(z',t)\,dz',
+        \label{eq:p_tilde}
+    \end{equation}
+    donde $\eta(t)$ es la elevación de la superficie libre y $\rho_0$ es la densidad de referencia.
+
+    \item \textbf{Presión baroclínica.} La componente barotrópica de $\tilde{p}$ se eliminó sustrayendo su promedio en la columna de agua \cite{nash2005estimating} (ec.~3):
+    \begin{equation}
+        p'(z,t) = \tilde{p}(z,t) - \frac{1}{H}\int_{-H}^{0} \tilde{p}(z,t)\,dz,
+        \label{eq:p_bc}
+    \end{equation}
+    donde $H$ es la profundidad total local.
+
+    \item \textbf{Velocidad baroclínica.} La perturbación de velocidad meridional se obtuvo en dos pasos \cite{nash2005estimating} (ec.~4): primero se restó la media temporal $\bar{v}(z)$ calculada en el paso~1, y luego se eliminó la componente barotrópica residual sustrayendo el promedio vertical:
+    \begin{equation}
+        v'(z,t) = \bigl[v(z,t) - \bar{v}(z)\bigr]
+                  - \frac{1}{H}\int_{-H}^{0} \bigl[v(z,t) - \bar{v}(z)\bigr]\,dz.
+        \label{eq:v_bc}
+    \end{equation}
+    Este procedimiento garantiza simultáneamente que la perturbación no contenga señal de baja frecuencia ($\bar{v}$ removida) ni componente barotrópica instantánea ($\int v'\,dz = 0$).
+
+    \item \textbf{Flujo de energía integrado.} El flujo de energía baroclínico por unidad de longitud en la dirección $x$ se calculó como el producto de las perturbaciones de presión y velocidad, integrado verticalmente \cite{nash2005estimating} (ec.~5):
+    \begin{equation}
+        F_y(x,t) = \int_{-H}^{0} p'(z,t)\,v'(z,t)\,dz \quad [\text{W\,m}^{-1}].
+        \label{eq:Fy}
+    \end{equation}
+    El flujo total a través de la boca de la bahía (anchura $L_x = 12\,\Delta x = 60$ km) se obtuvo integrando en $x$:
+    \begin{equation}
+        F_{\text{boca}}(t) = \int_{\text{boca}} F_y(x,t)\,dx \approx \sum_{k=1}^{12} F_y(x_k,t)\,\Delta x \quad [\text{W}].
+        \label{eq:F_total}
+    \end{equation}
+    Un valor positivo de $F_{\text{boca}}$ indica flujo neto de energía entrando a la bahía (hacia el norte).
+\end{enumerate}
+
+Para reducir la variabilidad asociada a la oscilación del seiche barotrópico ($T_{\text{seiche}} \approx 240.5$ min), el flujo instantáneo $F_y(x,t)$ se promedió con una ventana móvil centrada de duración igual a un periodo del seiche, siguiendo la recomendación de \citeauthor{nash2005estimating} \cite{nash2005estimating} para campos dominados por una frecuencia estrecha. Las regiones del comienzo y el final de la serie donde la ventana no está completamente definida se excluyeron del análisis.
+
+La importancia de cuantificar este flujo radica en que la energía irradiada por ondas internas desde zonas costeras contribuye al presupuesto energético global del océano \cite{alford2003redistribution}; en el contexto de bahías semicerradas, constituye el mecanismo de amortiguamiento baroclínico del seiche \cite{parsmar1997observed}.

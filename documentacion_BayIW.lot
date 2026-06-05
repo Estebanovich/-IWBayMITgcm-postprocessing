@@ -1,0 +1,56 @@
+\babel@toc {spanish}{}\relax 
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {1.1}{\ignorespaces Dimensiones de la bahía rectangular.}}{9}{table.1.1}%
+\contentsline {table}{\numberline {1.2}{\ignorespaces Escenarios de estratificación simulados.}}{9}{table.1.2}%
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {2.1}{\ignorespaces Ejemplos de fenómenos que pueden simularse con MITgcm.}}{11}{table.2.1}%
+\contentsline {table}{\numberline {2.2}{\ignorespaces Archivos de configuración principales de MITgcm en tiempo de ejecución.}}{15}{table.2.2}%
+\contentsline {table}{\numberline {2.3}{\ignorespaces Selección de paquetes relevantes de MITgcm para simulaciones costeras y de ondas internas.}}{15}{table.2.3}%
+\contentsline {table}{\numberline {2.4}{\ignorespaces Tipos de archivos NetCDF generados por el paquete MNC de MITgcm.}}{16}{table.2.4}%
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {3.1}{\ignorespaces Dependencias de Python requeridas (comunes a todas las plataformas).}}{24}{table.3.1}%
+\contentsline {table}{\numberline {3.2}{\ignorespaces Comandos de instalación resumidos por plataforma y herramienta.}}{25}{table.3.2}%
+\contentsline {table}{\numberline {3.3}{\ignorespaces Repositorios GitHub del proyecto IWBay — ondas internas en una bahía estratificada.}}{25}{table.3.3}%
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {4.1}{\ignorespaces Parámetros físicos y numéricos comunes a los tres experimentos.}}{28}{table.4.1}%
+\contentsline {table}{\numberline {4.2}{\ignorespaces Niveles verticales representativos (primeros y últimos).}}{29}{table.4.2}%
+\contentsline {table}{\numberline {4.3}{\ignorespaces Frecuencias de referencia del sistema (calculadas a partir de los parámetros del modelo y del análisis espectral).}}{29}{table.4.3}%
+\contentsline {table}{\numberline {4.4}{\ignorespaces Geometría de las estaciones de observación. Todas las diferencias se calculan como $\Delta X = X_\text {bay} - X_\text {nobay}$.}}{30}{table.4.4}%
+\contentsline {table}{\numberline {4.5}{\ignorespaces Descripción de los paquetes MITgcm activados.}}{31}{table.4.5}%
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {5.1}{\ignorespaces Parámetros específicos del experimento realista.}}{33}{table.5.1}%
+\contentsline {table}{\numberline {5.2}{\ignorespaces Características del forzamiento de viento (todos los experimentos).}}{34}{table.5.2}%
+\contentsline {table}{\numberline {5.3}{\ignorespaces Notebooks en \texttt {BayIW\_Rectan/input/} para generación de archivos de entrada.}}{35}{table.5.3}%
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {6.1}{\ignorespaces Parámetros específicos del experimento de dos capas.}}{37}{table.6.1}%
+\contentsline {table}{\numberline {6.2}{\ignorespaces Notebooks en \texttt {BayIW\_Rectan\_2layer/input/} para generación de archivos de entrada.}}{38}{table.6.2}%
+\contentsline {table}{\numberline {6.3}{\ignorespaces Comparación entre el experimento realista y el de dos capas.}}{39}{table.6.3}%
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {7.1}{\ignorespaces Parámetros específicos del experimento de estratificación lineal.}}{42}{table.7.1}%
+\contentsline {table}{\numberline {7.2}{\ignorespaces Notebooks en \texttt {BayIW\_Rectan\_linear/input/} para generación de archivos de entrada.}}{43}{table.7.2}%
+\contentsline {table}{\numberline {7.3}{\ignorespaces Scripts adicionales en BayIW\_Rectan\_linear.}}{43}{table.7.3}%
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {8.1}{\ignorespaces Estrategia de simulación en dos etapas.}}{46}{table.8.1}%
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {11.1}{\ignorespaces Cuadernos Jupyter para la generación de archivos de entrada.}}{55}{table.11.1}%
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {12.1}{\ignorespaces Métodos de cálculo de modos verticales.}}{61}{table.12.1}%
+\contentsline {table}{\numberline {12.2}{\ignorespaces Velocidades de fase y radios de deformación de los tres primeros modos internos por escenario. Fuente: \texttt {analysis\_IWBay\_W\_espectros.txt}.}}{62}{table.12.2}%
+\contentsline {table}{\numberline {12.3}{\ignorespaces Parámetros de estratificación del caso dos capas (analítico CR2005).}}{62}{table.12.3}%
+\contentsline {table}{\numberline {12.4}{\ignorespaces Perfil de $N^2$ por escenario (obtenido en el punto de malla $x=30$, $y=30$, $t=0$).}}{62}{table.12.4}%
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {14.1}{\ignorespaces Errores comunes de compilación y sus soluciones.}}{68}{table.14.1}%
+\contentsline {table}{\numberline {14.2}{\ignorespaces Errores comunes de ejecución y sus soluciones.}}{68}{table.14.2}%
+\contentsline {table}{\numberline {14.3}{\ignorespaces Errores comunes de post-procesamiento y sus soluciones.}}{69}{table.14.3}%
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {17.1}{\ignorespaces Tabla comparativa completa de los tres experimentos de estratificación.}}{74}{table.17.1}%
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }

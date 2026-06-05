@@ -1,0 +1,134 @@
+\babel@toc {spanish}{}\relax 
+\contentsline {chapter}{\numberline {1}Introducción y Contexto Científico}{8}{chapter.1}%
+\contentsline {section}{\numberline {1.1}Motivación}{8}{section.1.1}%
+\contentsline {section}{\numberline {1.2}Objetivos del Proyecto}{8}{section.1.2}%
+\contentsline {section}{\numberline {1.3}Descripción General del Dominio}{8}{section.1.3}%
+\contentsline {section}{\numberline {1.4}Escenarios de Estratificación}{9}{section.1.4}%
+\contentsline {chapter}{\numberline {2}El Modelo MITgcm}{10}{chapter.2}%
+\contentsline {section}{\numberline {2.1}¿Qué es MITgcm?}{10}{section.2.1}%
+\contentsline {section}{\numberline {2.2}¿Qué puede simular MITgcm?}{10}{section.2.2}%
+\contentsline {section}{\numberline {2.3}Arquitectura del Modelo}{11}{section.2.3}%
+\contentsline {section}{\numberline {2.4}Ecuaciones Resueltas}{12}{section.2.4}%
+\contentsline {subsection}{\numberline {2.4.1}Momento horizontal}{12}{subsection.2.4.1}%
+\contentsline {subsection}{\numberline {2.4.2}Continuidad (Boussinesq)}{12}{subsection.2.4.2}%
+\contentsline {subsection}{\numberline {2.4.3}Balance hidrostático (modo hidrostático)}{12}{subsection.2.4.3}%
+\contentsline {subsection}{\numberline {2.4.4}Transporte de trazadores (temperatura y salinidad)}{12}{subsection.2.4.4}%
+\contentsline {subsection}{\numberline {2.4.5}Ecuación de estado lineal}{12}{subsection.2.4.5}%
+\contentsline {section}{\numberline {2.5}Malla y Discretización}{13}{section.2.5}%
+\contentsline {section}{\numberline {2.6}Paralelismo con MPI}{13}{section.2.6}%
+\contentsline {section}{\numberline {2.7}Ciclo de Vida de una Simulación}{14}{section.2.7}%
+\contentsline {section}{\numberline {2.8}Archivos de Configuración Clave}{14}{section.2.8}%
+\contentsline {section}{\numberline {2.9}Paquetes Principales de MITgcm}{15}{section.2.9}%
+\contentsline {section}{\numberline {2.10}Formato de Salida y Lectura con Python}{15}{section.2.10}%
+\contentsline {section}{\numberline {2.11}Recursos de Aprendizaje}{17}{section.2.11}%
+\contentsline {chapter}{\numberline {3}Instalación y Requisitos del Sistema}{19}{chapter.3}%
+\contentsline {section}{\numberline {3.1}Requisitos de Software}{19}{section.3.1}%
+\contentsline {subsection}{\numberline {3.1.1}Compilador Fortran}{19}{subsection.3.1.1}%
+\contentsline {subsubsection}{macOS ARM64 (Apple Silicon)}{19}{section*.4}%
+\contentsline {subsubsection}{Linux — Ubuntu / Debian}{20}{section*.5}%
+\contentsline {subsubsection}{Linux — CentOS / RHEL / Fedora}{20}{section*.6}%
+\contentsline {subsection}{\numberline {3.1.2}Bibliotecas NetCDF}{20}{subsection.3.1.2}%
+\contentsline {subsubsection}{macOS ARM64}{20}{section*.7}%
+\contentsline {subsubsection}{Linux — Ubuntu / Debian}{21}{section*.8}%
+\contentsline {subsubsection}{Linux — CentOS / RHEL / Fedora}{21}{section*.9}%
+\contentsline {subsection}{\numberline {3.1.3}MPI (Paralelismo, Opcional)}{22}{subsection.3.1.3}%
+\contentsline {subsubsection}{macOS ARM64}{22}{section*.10}%
+\contentsline {subsubsection}{Linux — Ubuntu / Debian}{22}{section*.11}%
+\contentsline {subsubsection}{Linux — CentOS / RHEL / Fedora}{22}{section*.12}%
+\contentsline {subsection}{\numberline {3.1.4}Python}{23}{subsection.3.1.4}%
+\contentsline {subsubsection}{macOS ARM64}{23}{section*.13}%
+\contentsline {subsubsection}{Linux — Ubuntu / Debian}{23}{section*.14}%
+\contentsline {subsubsection}{Linux — CentOS / RHEL / Fedora}{24}{section*.15}%
+\contentsline {section}{\numberline {3.2}Resumen de Dependencias por Plataforma}{25}{section.3.2}%
+\contentsline {section}{\numberline {3.3}Obtención del Código Fuente de MITgcm}{25}{section.3.3}%
+\contentsline {subsection}{\numberline {3.3.1}Repositorios del Proyecto IWBay}{25}{subsection.3.3.1}%
+\contentsline {section}{\numberline {3.4}Estructura de Directorios del Repositorio}{27}{section.3.4}%
+\contentsline {chapter}{\numberline {4}Configuración del Modelo}{28}{chapter.4}%
+\contentsline {section}{\numberline {4.1}Parámetros Comunes a los Tres Experimentos}{28}{section.4.1}%
+\contentsline {subsection}{\numberline {4.1.1}Malla Vertical}{28}{subsection.4.1.1}%
+\contentsline {section}{\numberline {4.2}Frecuencias de Referencia del Sistema}{29}{section.4.2}%
+\contentsline {section}{\numberline {4.3}Geometría de Estaciones de Observación}{29}{section.4.3}%
+\contentsline {section}{\numberline {4.4}Descomposición del Dominio (SIZE.h)}{30}{section.4.4}%
+\contentsline {section}{\numberline {4.5}Paquetes Activados (packages.conf)}{31}{section.4.5}%
+\contentsline {section}{\numberline {4.6}Condiciones de Frontera Abierta (OBCS)}{31}{section.4.6}%
+\contentsline {section}{\numberline {4.7}Configuración de Diagnósticos}{32}{section.4.7}%
+\contentsline {chapter}{\numberline {5}Experimento 1: Estratificación Realista (BayIW\_Rectan)}{33}{chapter.5}%
+\contentsline {section}{\numberline {5.1}Descripción}{33}{section.5.1}%
+\contentsline {section}{\numberline {5.2}Parámetros Específicos}{33}{section.5.2}%
+\contentsline {section}{\numberline {5.3}Forzamiento de Viento}{33}{section.5.3}%
+\contentsline {section}{\numberline {5.4}Estructura del Directorio}{34}{section.5.4}%
+\contentsline {chapter}{\numberline {6}Experimento 2: Estratificación de Dos Capas (BayIW\_Rectan\_2layer)}{37}{chapter.6}%
+\contentsline {section}{\numberline {6.1}Descripción}{37}{section.6.1}%
+\contentsline {section}{\numberline {6.2}Parámetros Específicos}{37}{section.6.2}%
+\contentsline {section}{\numberline {6.3}Perfil de Dos Capas}{37}{section.6.3}%
+\contentsline {section}{\numberline {6.4}Archivos de Entrada y Notebooks (\texttt {input/})}{38}{section.6.4}%
+\contentsline {section}{\numberline {6.5}Diferencias con el Caso Realista}{39}{section.6.5}%
+\contentsline {chapter}{\numberline {7}Experimento 3: Estratificación Lineal (BayIW\_Rectan\_linear)}{41}{chapter.7}%
+\contentsline {section}{\numberline {7.1}Descripción}{41}{section.7.1}%
+\contentsline {section}{\numberline {7.2}Frecuencia de Flotabilidad}{41}{section.7.2}%
+\contentsline {section}{\numberline {7.3}Parámetros Específicos}{42}{section.7.3}%
+\contentsline {section}{\numberline {7.4}Archivos de Entrada y Notebooks (\texttt {input/})}{42}{section.7.4}%
+\contentsline {section}{\numberline {7.5}Herramientas Adicionales del Directorio}{43}{section.7.5}%
+\contentsline {chapter}{\numberline {8}Estrategia de Simulación en Dos Etapas}{46}{chapter.8}%
+\contentsline {section}{\numberline {8.1}Motivación}{46}{section.8.1}%
+\contentsline {section}{\numberline {8.2}Configuración del Archivo \texttt {data} por Etapa}{46}{section.8.2}%
+\contentsline {subsection}{\numberline {8.2.1}Etapa 1 — Bloque \texttt {\&PARM03} (forzamiento activo)}{46}{subsection.8.2.1}%
+\contentsline {subsection}{\numberline {8.2.2}Etapa 2 — Bloque \texttt {\&PARM03} (propagación libre)}{47}{subsection.8.2.2}%
+\contentsline {chapter}{\numberline {9}Compilación del Modelo}{48}{chapter.9}%
+\contentsline {section}{\numberline {9.1}Proceso General de Compilación}{48}{section.9.1}%
+\contentsline {subsection}{\numberline {9.1.1}Opciones de Compilación (darwin\_arm64\_gfortran)}{48}{subsection.9.1.1}%
+\contentsline {section}{\numberline {9.2}Script Automatizado: compile\_and\_run\_expand.sh}{49}{section.9.2}%
+\contentsline {section}{\numberline {9.3}Compilación Limpia (Recomendada)}{49}{section.9.3}%
+\contentsline {chapter}{\numberline {10}Ejecución del Modelo}{51}{chapter.10}%
+\contentsline {section}{\numberline {10.1}Ejecución Serial (sin MPI)}{51}{section.10.1}%
+\contentsline {section}{\numberline {10.2}Ejecución Paralela con MPI}{51}{section.10.2}%
+\contentsline {section}{\numberline {10.3}Estructura de Salida MNC}{52}{section.10.3}%
+\contentsline {section}{\numberline {10.4}Ejecución Solo (Sin Recompilación)}{52}{section.10.4}%
+\contentsline {section}{\numberline {10.5}Monitoreo y Verificación}{52}{section.10.5}%
+\contentsline {section}{\numberline {10.6}Gestión del Límite de Archivos Abiertos}{53}{section.10.6}%
+\contentsline {chapter}{\numberline {11}Generación de Archivos de Entrada}{54}{chapter.11}%
+\contentsline {section}{\numberline {11.1}Formato de Archivos Binarios MITgcm}{54}{section.11.1}%
+\contentsline {section}{\numberline {11.2}Cuadernos Jupyter para Generación de Entradas}{55}{section.11.2}%
+\contentsline {chapter}{\numberline {12}Post-Procesamiento: Suite Output\_IWBay}{56}{chapter.12}%
+\contentsline {section}{\numberline {12.1}Estructura del Directorio de Análisis}{56}{section.12.1}%
+\contentsline {section}{\numberline {12.2}Ejemplo de Salidas del Análisis}{56}{section.12.2}%
+\contentsline {section}{\numberline {12.3}Módulo Principal: MIT\_DatProcesW.py}{58}{section.12.3}%
+\contentsline {subsection}{\numberline {12.3.1}Funciones de Gestión de Rutas}{58}{subsection.12.3.1}%
+\contentsline {subsection}{\numberline {12.3.2}Función de Carga de Datos Multi-Etapa}{58}{subsection.12.3.2}%
+\contentsline {subsection}{\numberline {12.3.3}Namedtuple Station}{59}{subsection.12.3.3}%
+\contentsline {section}{\numberline {12.4}Módulo de Descomposición Barotropica: baro\_tools.py}{59}{section.12.4}%
+\contentsline {subsection}{\numberline {12.4.1}Concepto Matemático}{59}{subsection.12.4.1}%
+\contentsline {subsection}{\numberline {12.4.2}Función Principal}{60}{subsection.12.4.2}%
+\contentsline {section}{\numberline {12.5}Módulo de Procesamiento 2D: MIT\_2DProcessing.py}{60}{section.12.5}%
+\contentsline {subsection}{\numberline {12.5.1}Extracción de Series Temporales y Espectros}{60}{subsection.12.5.1}%
+\contentsline {subsection}{\numberline {12.5.2}Generación de Animaciones}{60}{subsection.12.5.2}%
+\contentsline {section}{\numberline {12.6}Cálculo de Modos Verticales: modos\_verticales\_IW.py}{61}{section.12.6}%
+\contentsline {subsection}{\numberline {12.6.1}Métodos Disponibles}{61}{subsection.12.6.1}%
+\contentsline {subsection}{\numberline {12.6.2}Resultados Cuantitativos de los Modos Verticales}{61}{subsection.12.6.2}%
+\contentsline {subsection}{\numberline {12.6.3}Uso del Solver Numérico}{62}{subsection.12.6.3}%
+\contentsline {section}{\numberline {12.7}Cálculo de Energía del Viento: compute\_wind\_energy.py}{63}{section.12.7}%
+\contentsline {section}{\numberline {12.8}Procesamiento Completo: Flujo de Trabajo}{63}{section.12.8}%
+\contentsline {chapter}{\numberline {13}Flujos de Trabajo Completos}{65}{chapter.13}%
+\contentsline {section}{\numberline {13.1}Flujo Completo: Primera Simulación desde Cero}{65}{section.13.1}%
+\contentsline {section}{\numberline {13.2}Flujo de Post-Procesamiento}{66}{section.13.2}%
+\contentsline {chapter}{\numberline {14}Resolución de Problemas Comunes}{68}{chapter.14}%
+\contentsline {section}{\numberline {14.1}Errores de Compilación}{68}{section.14.1}%
+\contentsline {section}{\numberline {14.2}Errores de Ejecución}{68}{section.14.2}%
+\contentsline {section}{\numberline {14.3}Errores de Post-Procesamiento}{69}{section.14.3}%
+\contentsline {chapter}{\numberline {15}Referencia Rápida de Comandos}{70}{chapter.15}%
+\contentsline {section}{\numberline {15.1}Compilación}{70}{section.15.1}%
+\contentsline {section}{\numberline {15.2}Ejecución}{70}{section.15.2}%
+\contentsline {section}{\numberline {15.3}Monitoreo}{70}{section.15.3}%
+\contentsline {section}{\numberline {15.4}Post-Procesamiento}{71}{section.15.4}%
+\contentsline {chapter}{\numberline {16}Parámetros del Archivo data: Referencia Completa}{72}{chapter.16}%
+\contentsline {section}{\numberline {16.1}Bloque \texttt {\&PARM01} — Física}{72}{section.16.1}%
+\contentsline {section}{\numberline {16.2}Bloque \texttt {\&PARM02} — Discretización}{72}{section.16.2}%
+\contentsline {section}{\numberline {16.3}Bloque \texttt {\&PARM03} — Tiempo}{72}{section.16.3}%
+\contentsline {section}{\numberline {16.4}Bloque \texttt {\&PARM04} — Malla}{73}{section.16.4}%
+\contentsline {section}{\numberline {16.5}Bloque \texttt {\&PARM05} — Archivos de Entrada}{73}{section.16.5}%
+\contentsline {chapter}{\numberline {17}Comparación de los Tres Escenarios}{74}{chapter.17}%
+\contentsline {chapter}{\numberline {18}Glosario}{75}{chapter.18}%
+\contentsline {chapter}{\numberline {19}Referencias}{76}{chapter.19}%
+\contentsline {chapter}{\numberline {A}Fragmento Completo del Script compile\_and\_run\_expand.sh}{77}{appendix.Alph1}%
+\contentsline {chapter}{\numberline {B}Archivo data.pkg}{79}{appendix.Alph2}%
+\contentsline {chapter}{\numberline {C}Archivo data.mnc}{80}{appendix.Alph3}%
